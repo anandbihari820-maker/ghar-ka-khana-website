@@ -210,13 +210,14 @@ function Discover({ onOpenCook, myCoords }) {
       )}
 
       <div className="filters">
-        <div className="filter-group">
+        <div className="filter-group" role="group" aria-label="Food">
           <span>Food</span>
           <div className="pill-set">
             {["any", "veg", "nonveg"].map((v) => (
               <button
                 key={v}
                 className={"pill" + (veg === v ? " pill-active" : "")}
+                aria-pressed={veg === v}
                 onClick={() => setVeg(v)}
               >
                 {v === "any" ? "Any" : v === "veg" ? "Veg" : "Non-veg"}
@@ -224,13 +225,14 @@ function Discover({ onOpenCook, myCoords }) {
             ))}
           </div>
         </div>
-        <div className="filter-group">
+        <div className="filter-group" role="group" aria-label="Meal">
           <span>Meal</span>
           <div className="pill-set">
             {["any", "lunch", "dinner"].map((v) => (
               <button
                 key={v}
                 className={"pill" + (meal === v ? " pill-active" : "")}
+                aria-pressed={meal === v}
                 onClick={() => setMeal(v)}
               >
                 {v === "any" ? "Any" : v[0].toUpperCase() + v.slice(1)}
@@ -238,7 +240,7 @@ function Discover({ onOpenCook, myCoords }) {
             ))}
           </div>
         </div>
-        <div className="filter-group">
+        <div className="filter-group" role="group" aria-label="Sort">
           <span>Sort</span>
           <div className="pill-set">
             {[
@@ -249,6 +251,7 @@ function Discover({ onOpenCook, myCoords }) {
               <button
                 key={v}
                 className={"pill" + (sort === v ? " pill-active" : "")}
+                aria-pressed={sort === v}
                 onClick={() => setSort(v)}
               >
                 {label}
