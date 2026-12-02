@@ -1,17 +1,7 @@
-import React, { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { supabase } from "./supabaseClient";
-
-/* ---------------------------------------------------------
-   GHAR KA KHANA — hyperlocal home-cooked food marketplace
-   Design tokens (see inline <style> for the full system):
-   bg #FBF6ED · ink #2B1B12 · rust #A63D2E · turmeric #D99B26
-   curry #4B6350 · steel #7C8B93 · card #FFFDF8
-   Display: Fraunces · Body: IBM Plex Sans · Data: IBM Plex Mono
-   Signature element: the "Portion Meter" — a ring of small
-   dots standing in for rotis/portions, used everywhere
-   capacity is shown, because the whole product is about
-   unlocking a few *extra portions* of home cooking.
---------------------------------------------------------- */
+import { MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketplace";
+import "./marketplace.css";
 
 // Your backend, running locally (see the backend/README.md you set up).
 // If it's not running, the site quietly falls back to demo data below.
@@ -215,306 +205,6 @@ function Badges({ list }) {
 }
 
 /* ---------------------------- Landing ---------------------------- */
-function FeaturedCooks({ onOpenCook }) {
-  const [cooks, setCooks] = useState(null);
-  const [status, setStatus] = useState("loading");
-
-  useEffect(() => {
-    fetch(`${API_BASE}/api/cooks`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => {
-        if (Array.isArray(rows) && rows.length > 0) {
-          setCooks(rows.slice(0, 3).map((r, i) => mapApiCook(r, i, null)));
-          setStatus("live");
-        } else {
-          setStatus("empty");
-        }
-      })
-      .catch(() => setStatus("empty"));
-  }, []);
-
-  if (status === "loading") return null;
-  if (status === "empty") {
-    return (
-      <p className="muted" style={{ marginTop: 16 }}>
-        No home cooks have joined yet — be the first from "I want to cook and earn" above.
-      </p>
-    );
-  }
-
-  return (
-    <div className="featured-grid">
-      {cooks.map((c) => (
-        <button className="featured-card" key={c.id} onClick={() => onOpenCook(c)}>
-          <span
-            className="avatar avatar-lg"
-            style={{ background: `hsl(${c.hue} 55% 88%)`, color: `hsl(${c.hue} 45% 30%)` }}
-          >
-            {c.initials}
-          </span>
-          <h3>{c.name}</h3>
-          <StarRow value={c.rating} />
-          <p className="muted small">{c.cuisine}</p>
-          <PortionMeter total={c.capacityTotal} used={c.capacityUsed} size={14} />
-          <span className="price" style={{ display: "block", marginTop: 8 }}>
-            from ₹{c.price.toLocaleString("en-IN")}/mo
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function FAQItem({ q, a }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="faq-item">
-      <button className="faq-q" onClick={() => setOpen(!open)}>
-        {q}
-        <span>{open ? "−" : "+"}</span>
-      </button>
-      {open && <p className="faq-a">{a}</p>}
-    </div>
-  );
-}
-
-function Landing({ goDiscover, goCook, onOpenCook }) {
-  return (
-    <div className="page">
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">near you, not near-ish</span>
-          <h1>
-            Ghar Se Door, <em>Ghar Jaisa Khana</em>
-          </h1>
-          <p className="lede">
-            Connect with people in your neighbourhood who are already cooking
-            at home — and have room to cook a little extra, for you.
-          </p>
-          <div className="hero-ctas">
-            <button className="btn btn-rust" onClick={goDiscover}>
-              Find someone who can cook
-            </button>
-            <button className="btn btn-ghost" onClick={goCook}>
-              I want to cook and earn
-            </button>
-          </div>
-          <p className="hero-note">
-            Not a restaurant. Not a delivery app. Just a neighbour with a
-            little extra on the stove.
-          </p>
-        </div>
-        <div className="hero-visual" aria-hidden="true">
-          <div className="thali">
-            <PortionMeter total={4} used={2} size={30} />
-            <span className="thali-caption">2 of 4 portions free today</span>
-          </div>
-          <div className="steam s1" />
-          <div className="steam s2" />
-          <div className="steam s3" />
-        </div>
-      </section>
-
-      <section className="categories">
-        <h2>What are you looking for?</h2>
-        <div className="category-grid">
-          <button className="category-card" onClick={goDiscover}>
-            
-            Vegetarian
-          </button>
-          <button className="category-card" onClick={goDiscover}>
-            
-            Non-veg
-          </button>
-          <button className="category-card" onClick={goDiscover}>
-            
-            Lunch
-          </button>
-          <button className="category-card" onClick={goDiscover}>
-            
-            Dinner
-          </button>
-        </div>
-      </section>
-
-      <section className="how">
-        <h2>Ghar Ka Khana in 3 simple steps</h2>
-        <div className="how-grid">
-          <div className="how-col">
-            <span className="how-tag">for people who need food</span>
-            <ol>
-              <li>Share your locality</li>
-              <li>See who's cooking nearby, and how many portions they have free</li>
-              <li>Compare price, ratings and food style</li>
-              <li>Request to connect and agree the details together</li>
-              <li>Pay through the platform, month to month</li>
-            </ol>
-          </div>
-          <div className="how-col">
-            <span className="how-tag">for people who already cook</span>
-            <ol>
-              <li>Tell us what you already make, for your own family</li>
-              <li>Say how many extra portions you can manage</li>
-              <li>Get requests from people nearby</li>
-              <li>Choose who you serve — decline anytime</li>
-              <li>Earn from food you'd be cooking anyway</li>
-            </ol>
-          </div>
-        </div>
-      </section>
-
-      <section className="featured">
-        <h2>Meet the people behind the taste</h2>
-        <p className="lede">Real home cooks, pulled straight from Discover.</p>
-        <FeaturedCooks onOpenCook={onOpenCook} />
-      </section>
-
-      <section className="trust">
-        <h2>Built on trust, not just a menu</h2>
-        <div className="trust-grid">
-          <div className="trust-card">
-            <span className="trust-icon">✓</span>
-            <h3>Verified people</h3>
-            <p>Phone, identity and address checks — only real badges shown.</p>
-          </div>
-          <div className="trust-card">
-            <span className="trust-icon">✓</span>
-            <h3>Hyperlocal only</h3>
-            <p>You see distance, not an exact address, until you both agree to connect.</p>
-          </div>
-          <div className="trust-card">
-            <span className="trust-icon">⭐</span>
-            <h3>Real reviews</h3>
-            <p>Rated on food, reliability, timeliness and hygiene — not a single star.</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="why">
-        <h2>Why Ghar Ka Khana?</h2>
-        <div className="why-grid">
-          <div className="why-item">
-            
-            <div>
-              <h4>Taste of home</h4>
-              <p>Real food from a real kitchen nearby, not mass-produced meals.</p>
-            </div>
-          </div>
-          <div className="why-item">
-            
-            <div>
-              <h4>Affordable</h4>
-              <p>Cooks price by the month, so it's cheaper than eating out daily.</p>
-            </div>
-          </div>
-          <div className="why-item">
-            
-            <div>
-              <h4>Supports local cooks</h4>
-              <p>Every arrangement helps a nearby family earn from food they already make.</p>
-            </div>
-          </div>
-          <div className="why-item">
-            
-            <div>
-              <h4>Flexible, not locked in</h4>
-              <p>Agree your own terms directly — pause or end an arrangement anytime.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="testimonials">
-        <h2>What people say</h2>
-        <p className="muted small" style={{ marginBottom: 16 }}>
-          Illustrative quotes — replace with real reviews as they come in.
-        </p>
-        <div className="testimonial-grid">
-          <div className="testimonial-card">
-            <p>
-              "Living in a hostel, I really missed ghar ka khana. I found an
-              aunty nearby who cooks exactly like home."
-            </p>
-            <b>— Rahul, student</b>
-          </div>
-          <div className="testimonial-card">
-            <p>
-              "I don't have time to cook after work. A monthly arrangement
-              with someone nearby made things so much easier."
-            </p>
-            <b>— Priya, working professional</b>
-          </div>
-          <div className="testimonial-card">
-            <p>
-              "I already cook for my family every day. Now a few extra
-              portions bring in steady extra income."
-            </p>
-            <b>— Sunita, home cook</b>
-          </div>
-        </div>
-      </section>
-
-      <section className="about">
-        <h2>About Ghar Ka Khana</h2>
-        <p>
-          Being away from home is exciting, but one thing most people miss
-          is ghar ka khana. Students move for college, professionals move
-          for work — and finding food that's affordable, healthy, and
-          feels like home isn't easy. Meanwhile, thousands of home cooks
-          make delicious food every day with no simple way to reach
-          people nearby who'd love to pay for a few extra portions.
-        </p>
-        <p>
-          <b>No matter where you are, home should never feel too far away.</b>
-        </p>
-        <div className="values-grid">
-          <div className="value-card">
-            
-            <h4>Home</h4>
-            <p>Food should bring comfort, not just calories.</p>
-          </div>
-          <div className="value-card">
-            
-            <h4>Community</h4>
-            <p>Real neighbours, not an anonymous kitchen.</p>
-          </div>
-          <div className="value-card">
-            
-            <h4>Trust</h4>
-            <p>Verification and honest reviews, always.</p>
-          </div>
-          <div className="value-card">
-            
-            <h4>Empowerment</h4>
-            <p>Cooks set their own price, capacity and terms.</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="faq">
-        <h2>Frequently asked questions</h2>
-        <FAQItem
-          q="Is this a food delivery app?"
-          a="No. There's no cart or per-dish ordering. You agree monthly (or however-often) arrangements directly with a home cook, including whether pickup or delivery works for you."
-        />
-        <FAQItem
-          q="How does payment work?"
-          a="Once you and a cook agree on the details in chat, you set up a service arrangement together and pay through the platform for that period."
-        />
-        <FAQItem
-          q="Can I choose vegetarian or non-vegetarian?"
-          a="Yes — Discover lets you filter by veg, non-veg, meal type, price and rating."
-        />
-        <FAQItem
-          q="Can I become a home cook?"
-          a="Yes. Sign up as a home cook, set your capacity, cuisine, meals and price on the Cook & earn page, and start receiving requests."
-        />
-      </section>
-    </div>
-  );
-}
-
-/* ---------------------------- Discover ---------------------------- */
 function Discover({ onOpenCook, myCoords }) {
   const [veg, setVeg] = useState("any");
   const [meal, setMeal] = useState("any");
@@ -2096,63 +1786,48 @@ export default function App() {
 
   // Guests (not logged in) see both — they haven't picked a side yet.
   // Once logged in, each account only sees the side that applies to them.
-  const nav = [["landing", "Home"]];
-  if (role !== "cook") nav.push(["discover", "Discover"]);
-  if (role !== "customer") nav.push(["cook", "Cook & earn"]);
-  if (session) nav.push(["myrequests", "My requests"]);
-  if (session) nav.push(["editprofile", "Edit profile"]);
+  const nav = [];
+  if (role !== "cook") nav.push(["discover", "Find a cook"]);
+  if (role !== "customer") nav.push(["cook", "Become a cook"]);
+  if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
+
+  function navigate(next) {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function goToSection(id) {
+    setView("landing");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    });
+  }
+
+  const auth = session === undefined ? null : session ? {
+    label: "Log out",
+    action: () => {
+      supabase.auth.signOut();
+      navigate("landing");
+    },
+  } : { label: "Log in", action: () => navigate("auth") };
 
   return (
     <div className="app-root">
       <style>{CSS}</style>
-
-      <header className="topbar">
-        <button className="brand" onClick={() => setView("landing")}>
-          <span className="brand-mark">
-            <PortionMeter total={3} used={1} size={9} />
-          </span>
-          Ghar Ka Khana
-        </button>
-        <nav className="topnav">
-          {nav.map(([v, label]) => (
-            <button
-              key={v}
-              className={"navlink" + (view === v ? " navlink-active" : "")}
-              onClick={() => setView(v)}
-            >
-              {label}
-            </button>
-          ))}
-          {session === undefined ? null : session ? (
-            <button
-              className="navlink"
-              onClick={() => {
-                supabase.auth.signOut();
-                setView("landing");
-              }}
-            >
-              Log out
-            </button>
-          ) : (
-            <button
-              className={"navlink" + (view === "auth" ? " navlink-active" : "")}
-              onClick={() => setView("auth")}
-            >
-              Log in
-            </button>
-          )}
-        </nav>
-      </header>
+      <MarketplaceHeader view={view} nav={nav} auth={auth} onNavigate={navigate}
+        onHow={() => goToSection("how-it-works")} />
 
       <main>
         {view === "auth" && <AuthPage onDone={() => setView("landing")} />}
         {view === "landing" && (
-          <Landing
-            goDiscover={() => setView("discover")}
-            goCook={() => setView("cook")}
+          <MarketplaceHome
+            apiBase={API_BASE}
+            mapCook={mapApiCook}
+            goDiscover={() => navigate("discover")}
+            goCook={() => navigate("cook")}
             onOpenCook={(c) => {
               setActiveCook(c);
-              setView("profile");
+              navigate("profile");
             }}
           />
         )}
@@ -2232,32 +1907,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="foot">
-        <div className="foot-grid">
-          <div className="foot-brand">
-            <h3>Ghar Ka Khana</h3>
-            <p className="muted small">
-              Connecting you with the warmth and taste of homemade food,
-              wherever you are.
-            </p>
-          </div>
-          <div className="foot-col">
-            <h4>Quick links</h4>
-            <button className="foot-link" onClick={() => setView("landing")}>Home</button>
-            <button className="foot-link" onClick={() => setView("discover")}>Discover</button>
-            <button className="foot-link" onClick={() => setView("cook")}>Cook &amp; earn</button>
-          </div>
-          <div className="foot-col">
-            <h4>Support</h4>
-            <span className="foot-link muted">Help centre</span>
-            <span className="foot-link muted">Terms &amp; conditions</span>
-            <span className="foot-link muted">Privacy policy</span>
-          </div>
-        </div>
-        <p className="muted small" style={{ marginTop: 24, textAlign: "center" }}>
-          Ghar Ka Khana — a trusted network for home-cooked food, one neighbourhood at a time.
-        </p>
-      </footer>
+      <MarketplaceFooter onNavigate={navigate} onHow={() => goToSection("how-it-works")}
+        onHelp={() => goToSection("faq")} />
 
       {session && (
         <nav className="mobile-nav">
@@ -2278,15 +1929,10 @@ export default function App() {
 
 /* ---------------------------- styles ---------------------------- */
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap');
 
-:root{
-  --bg:#FBF6ED; --card:#FFFDF8; --ink:#2B1B12; --ink-soft:#6B584C;
-  --rust:#A63D2E; --rust-dark:#832F23; --turmeric:#D99B26; --curry:#4B6350; --steel:#7C8B93;
-  --line:#E7DCC8;
-}
 *{box-sizing:border-box}
-.app-root{background:var(--bg); color:var(--ink); font-family:'IBM Plex Sans',sans-serif; min-height:100%; line-height:1.5;}
+.app-root{background:var(--bg); color:var(--ink); line-height:1.5;}
 h1,h2,h3,h4{font-family:'Fraunces',serif; font-weight:600; margin:0 0 8px; letter-spacing:-0.01em;}
 h1{font-size:clamp(28px,5vw,40px); line-height:1.08;}
 h2{font-size:26px;}
@@ -2299,30 +1945,8 @@ button{font-family:inherit; cursor:pointer;}
 .small{font-size:13px;}
 .lede{color:var(--ink-soft); font-size:16px; max-width:52ch;}
 
-.topbar{display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(251,246,237,.92); backdrop-filter:blur(6px); z-index:10;}
-.brand{display:flex; align-items:center; gap:8px; background:none; border:none; font-family:'Fraunces',serif; font-weight:700; font-size:18px; color:var(--ink);}
-.brand-mark{display:inline-flex;}
-.topnav{display:flex; gap:4px;}
-.navlink{background:none; border:none; padding:8px 12px; border-radius:20px; font-size:14px; color:var(--ink-soft); font-weight:500;}
-.navlink-active{background:var(--ink); color:var(--bg);}
-
 .page{max-width:880px; margin:0 auto; padding:28px 20px 64px;}
 .center-page{display:flex; align-items:center; justify-content:center; min-height:60vh;}
-
-/* hero */
-.hero{display:grid; grid-template-columns:1.2fr .8fr; gap:32px; align-items:center; padding:24px 0 48px;}
-.eyebrow{font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:.08em; color:var(--rust); text-transform:uppercase;}
-.hero-ctas{display:flex; gap:12px; flex-wrap:wrap; margin:18px 0 10px;}
-.hero-note{font-size:13px; color:var(--ink-soft);}
-.hero-visual{position:relative; display:flex; align-items:center; justify-content:center; height:220px;}
-.thali{width:180px; height:180px; border-radius:50%; background:var(--card); border:3px solid var(--turmeric); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; box-shadow:0 12px 30px -12px rgba(43,27,18,.25); position:relative; z-index:2;}
-.thali-caption{font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-soft); text-align:center; padding:0 20px;}
-.steam{position:absolute; width:8px; height:60px; border-radius:6px; background:linear-gradient(to top, rgba(217,155,38,0), rgba(217,155,38,.35)); top:-30px; animation:rise 3.5s ease-in-out infinite;}
-.s1{left:44%; animation-delay:0s;}
-.s2{left:50%; animation-delay:1.1s;}
-.s3{left:56%; animation-delay:2.1s;}
-@keyframes rise{0%{transform:translateY(10px) scaleY(.7); opacity:0;}30%{opacity:.8;}100%{transform:translateY(-40px) scaleY(1.1); opacity:0;}}
-@media (prefers-reduced-motion: reduce){.steam{animation:none; display:none;}}
 
 .btn{border-radius:999px; padding:12px 22px; font-weight:600; font-size:15px; border:2px solid transparent; transition:transform .12s ease;}
 .btn:active{transform:scale(.97);}
@@ -2332,18 +1956,6 @@ button{font-family:inherit; cursor:pointer;}
 .btn-ghost{background:transparent; border-color:var(--ink); color:var(--ink);}
 .btn-block{width:100%; text-align:center; display:block;}
 .btn-sm{border-radius:999px; padding:7px 14px; font-size:13px; font-weight:600; border:2px solid transparent;}
-
-/* how it works */
-.how{padding:36px 0; border-top:1px solid var(--line);}
-.how-grid{display:grid; grid-template-columns:1fr 1fr; gap:28px; margin-top:16px;}
-.how-tag{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--curry);}
-.how-col ol{margin:10px 0 0; padding-left:20px;}
-.how-col li{margin-bottom:8px; font-size:15px;}
-
-.trust{padding:36px 0; border-top:1px solid var(--line);}
-.trust-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px;}
-.trust-card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px;}
-.trust-icon{font-size:20px;}
 
 /* portion meter */
 .pm-wrap{display:inline-flex; gap:4px; align-items:center;}
@@ -2431,56 +2043,6 @@ button{font-family:inherit; cursor:pointer;}
 .req-info{display:flex; flex-direction:column; flex:1;}
 .req-actions{display:flex; gap:8px;}
 
-.foot{padding:40px 20px 24px; color:var(--ink-soft); font-size:13px; border-top:1px solid var(--line);}
-.foot-grid{max-width:880px; margin:0 auto; display:grid; grid-template-columns:1.4fr 1fr 1fr; gap:32px;}
-.foot-brand h3{font-family:'Fraunces',serif; color:var(--ink); margin-bottom:8px;}
-.foot-col h4{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); margin-bottom:10px;}
-.foot-link{display:block; background:none; border:none; text-align:left; padding:4px 0; color:var(--ink); font-size:14px; cursor:pointer;}
-.foot-link.muted{cursor:default; color:var(--ink-soft);}
-
-/* categories */
-.categories{padding:36px 0; border-top:1px solid var(--line);}
-.category-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:16px;}
-.category-card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 12px; text-align:center; font-weight:600; font-size:14px; display:flex; flex-direction:column; align-items:center; gap:8px;}
-.category-card:hover{border-color:var(--rust);}
-.category-icon{font-size:26px;}
-
-/* featured cooks */
-.featured{padding:36px 0; border-top:1px solid var(--line);}
-.featured-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:16px;}
-.featured-card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; text-align:left; display:flex; flex-direction:column; align-items:flex-start; gap:6px;}
-.featured-card:hover{border-color:var(--rust);}
-
-/* why choose us */
-.why{padding:36px 0; border-top:1px solid var(--line);}
-.why-grid{display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:16px;}
-.why-item{display:flex; gap:14px; align-items:flex-start;}
-.why-icon{font-size:22px;}
-.why-item h4{margin-bottom:4px; font-family:'Fraunces',serif; font-size:16px;}
-.why-item p{font-size:14px; color:var(--ink-soft); margin:0;}
-
-/* testimonials */
-.testimonials{padding:36px 0; border-top:1px solid var(--line);}
-.testimonial-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px;}
-.testimonial-card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px;}
-.testimonial-card p{font-size:14px; font-style:italic; margin-bottom:10px;}
-.testimonial-card b{font-size:13px; color:var(--ink-soft); font-weight:600;}
-
-/* about + values */
-.about{padding:36px 0; border-top:1px solid var(--line); max-width:720px;}
-.about p{font-size:15px; margin-bottom:14px;}
-.values-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:20px;}
-.value-card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; text-align:center;}
-.value-card span{font-size:22px;}
-.value-card h4{font-family:'Fraunces',serif; font-size:14px; margin:8px 0 4px;}
-.value-card p{font-size:12px; color:var(--ink-soft); margin:0;}
-
-/* faq */
-.faq{padding:36px 0 60px; border-top:1px solid var(--line); max-width:720px;}
-.faq-item{border-bottom:1px solid var(--line); padding:14px 0;}
-.faq-q{width:100%; display:flex; justify-content:space-between; align-items:center; background:none; border:none; font-family:'Fraunces',serif; font-size:16px; font-weight:600; text-align:left; padding:0;}
-.faq-a{margin-top:10px; font-size:14px; color:var(--ink-soft);}
-
 /* mobile bottom nav */
 .mobile-nav{display:none;}
 @media (max-width:720px){
@@ -2493,19 +2055,9 @@ button{font-family:inherit; cursor:pointer;}
   .mobile-nav button span{font-size:10px; font-family:'IBM Plex Mono',monospace;}
   .mobile-nav button.active{color:var(--rust);}
   .page{padding-bottom:70px;}
-  .foot-grid{grid-template-columns:1fr;}
-  .category-grid{grid-template-columns:repeat(2,1fr);}
-  .featured-grid{grid-template-columns:1fr;}
-  .why-grid{grid-template-columns:1fr;}
-  .testimonial-grid{grid-template-columns:1fr;}
-  .values-grid{grid-template-columns:repeat(2,1fr);}
 }
 
 @media (max-width:720px){
-  .hero{grid-template-columns:1fr; text-align:left;}
-  .hero-visual{order:-1; height:180px;}
-  .how-grid{grid-template-columns:1fr;}
-  .trust-grid{grid-template-columns:1fr;}
   .cook-grid{grid-template-columns:1fr;}
   .profile-grid{grid-template-columns:1fr;}
   .profile-head{flex-direction:column; align-items:flex-start;}
