@@ -4,7 +4,6 @@ import { MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketp
 import "./marketplace.css";
 
 // Your backend, running locally (see the backend/README.md you set up).
-// If it's not running, the site quietly falls back to demo data below.
 // Uses VITE_API_BASE if set (on the live deployed site), otherwise
 // falls back to your local backend for everyday development.
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
@@ -70,93 +69,6 @@ function mapApiCook(row, i, myCoords) {
   };
 }
 
-const COOKS = [
-  {
-    id: 1,
-    name: "Sunita Devi",
-    initials: "SD",
-    hue: 12,
-    distance: "0.6 km",
-    rating: 4.8,
-    reviews: 26,
-    served: 32,
-    capacityTotal: 4,
-    capacityUsed: 2,
-    veg: "veg",
-    cuisine: "North Indian & Bihari",
-    meals: ["lunch", "dinner"],
-    price: 2500,
-    pickup: true,
-    delivery: false,
-    badges: ["identity", "phone", "address"],
-    bio: "I cook regular vegetarian North Indian and Bihari food at home — dal, sabzi, roti, rice, same as my own family eats. Currently free for 2 more people.",
-    ratingBreak: { food: 4.9, reliability: 4.8, timeliness: 4.7, hygiene: 4.9 },
-  },
-  {
-    id: 2,
-    name: "Poonam Sharma",
-    initials: "PS",
-    hue: 42,
-    distance: "1.2 km",
-    rating: 4.7,
-    reviews: 19,
-    served: 21,
-    capacityTotal: 5,
-    capacityUsed: 2,
-    veg: "veg",
-    cuisine: "Punjabi home-style",
-    meals: ["lunch"],
-    price: 2200,
-    pickup: true,
-    delivery: true,
-    badges: ["identity", "phone"],
-    bio: "Simple ghar ka khana — light on oil, fresh roti every day. Lunch only for now, happy to pack for pickup or send it over.",
-    ratingBreak: { food: 4.8, reliability: 4.6, timeliness: 4.7, hygiene: 4.8 },
-  },
-  {
-    id: 3,
-    name: "Radhika Kumari",
-    initials: "RK",
-    hue: 150,
-    distance: "0.9 km",
-    rating: 4.9,
-    reviews: 41,
-    served: 48,
-    capacityTotal: 3,
-    capacityUsed: 3,
-    veg: "both",
-    cuisine: "Bihari & Bengali",
-    meals: ["lunch", "dinner"],
-    price: 2800,
-    pickup: false,
-    delivery: true,
-    badges: ["identity", "phone", "address", "hygiene"],
-    bio: "Fish curry twice a week, otherwise full vegetarian thali. Fully booked right now — join the list and I'll message when a seat opens.",
-    ratingBreak: { food: 5.0, reliability: 4.9, timeliness: 4.8, hygiene: 4.9 },
-  },
-  {
-    id: 4,
-    name: "Manju Singh",
-    initials: "MS",
-    hue: 350,
-    distance: "1.8 km",
-    rating: 4.6,
-    reviews: 12,
-    served: 14,
-    capacityTotal: 4,
-    capacityUsed: 1,
-    veg: "veg",
-    cuisine: "UP home-style",
-    meals: ["dinner"],
-    price: 2000,
-    pickup: true,
-    delivery: false,
-    badges: ["phone"],
-    bio: "New to this — cooking dinner for my own family of four and can easily stretch to a few more. New provider, still building reviews.",
-    ratingBreak: { food: 4.7, reliability: 4.5, timeliness: 4.6, hygiene: 4.6 },
-  },
-];
-
 const BADGE_LABEL = {
   identity: "Identity verified",
   phone: "Phone verified",
@@ -209,34 +121,35 @@ function Discover({ onOpenCook, myCoords }) {
   const [veg, setVeg] = useState("any");
   const [meal, setMeal] = useState("any");
   const [sort, setSort] = useState("nearest");
-  const [liveCooks, setLiveCooks] = useState(null); // null = haven't tried yet
-  const [status, setStatus] = useState("loading"); // loading | live | demo
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch(`${API_BASE}/api/cooks`)
-      .then((res) => {
-        if (!res.ok) throw new Error("bad response");
-        return res.json();
-      })
-      .then((rows) => {
-        if (cancelled) return;
-        if (Array.isArray(rows) && rows.length > 0) {
-          setLiveCooks(rows.map((r, i) => mapApiCook(r, i, myCoords)));
-          setStatus("live");
-        } else {
-          setStatus("demo"); // backend up, but no cooks saved yet
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("demo"); // backend not running
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [myCoords]);
+    const controller = new AbortController();
 
-  const sourceCooks = status === "live" && liveCooks ? liveCooks : COOKS;
+    async function loadCooks() {
+      try {
+        const response = await fetch(`${API_BASE}/api/cooks`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Could not load cooks");
+        const cooks = await response.json();
+        if (!Array.isArray(cooks)) throw new Error("Unexpected cook data");
+        if (controller.signal.aborted) return;
+        setRows(cooks);
+        setStatus("live");
+      } catch {
+        if (!controller.signal.aborted) setStatus("error");
+      }
+    }
+
+    loadCooks();
+    return () => controller.abort();
+  }, [attempt]);
+
+  const sourceCooks = useMemo(
+    () => rows.map((row, index) => mapApiCook(row, index, myCoords)),
+    [rows, myCoords],
+  );
 
   const list = useMemo(() => {
     let l = sourceCooks.filter((c) => {
@@ -265,17 +178,31 @@ function Discover({ onOpenCook, myCoords }) {
         </p>
       </div>
 
-      {!myCoords && status === "live" && (
+      {!myCoords && status === "live" && rows.length > 0 && (
         <div className="data-banner">
           Turn on location in Edit profile to see real distances and sort by nearest.
         </div>
       )}
-      {status !== "live" && (
+      {status === "loading" && (
+        <p className="data-banner" role="status">Loading home cooks…</p>
+      )}
+      {status === "error" && (
         <div className="data-banner">
-          {status === "loading"
-            ? "Checking your backend…"
-            : "Showing demo data — start your backend (npm start) and add sample-data.sql to see real listings here."}
+          <p role="alert">We couldn’t load home cooks. Please try again.</p>
+          <button className="btn btn-ghost" onClick={() => {
+            setStatus("loading");
+            setAttempt((previous) => previous + 1);
+          }}>
+            Try again
+          </button>
         </div>
+      )}
+      {status === "live" && list.length === 0 && (
+        <p className="data-banner" role="status">
+          {rows.length === 0
+            ? "There are no home cooks listed right now."
+            : "No home cooks match your filters. Try changing your selections."}
+        </p>
       )}
 
       <div className="filters">
