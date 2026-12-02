@@ -1908,6 +1908,7 @@ button{font-family:inherit; cursor:pointer;}
 .filter-group>span{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; color:var(--ink-soft);}
 .pill-set{display:flex; gap:6px; flex-wrap:wrap;}
 .pill{border-radius:999px; padding:6px 14px; font-size:13px; border:1.5px solid var(--line); background:var(--bg); color:var(--ink-soft); font-weight:500;}
+.filters .pill{min-width:44px; min-height:44px;}
 .pill-active{background:var(--ink); border-color:var(--ink); color:var(--bg);}
 
 .cook-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:14px;}
