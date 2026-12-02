@@ -1914,7 +1914,7 @@ button{font-family:inherit; cursor:pointer;}
   --filter-focus:#526B48;
   display:flex; flex-wrap:wrap; gap:18px; padding:16px; background:var(--filter-surface); border:1px solid var(--filter-divider); border-radius:16px; margin:16px 0 24px;}
 .filter-group{display:flex; flex-direction:column; gap:6px;}
-.filter-group>span{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; color:var(--ink-soft);}
+.filter-group>span{font-size:.875rem; line-height:1.25rem; font-weight:600; color:var(--filter-text);}
 .pill-set{display:flex; gap:6px; flex-wrap:wrap;}
 .pill{border-radius:999px; padding:6px 14px; font-size:13px; border:1.5px solid var(--line); background:var(--bg); color:var(--ink-soft); font-weight:500;}
 .filters .pill{min-width:44px; min-height:44px; background:var(--filter-canvas); border-color:var(--filter-control); color:var(--filter-text);}
