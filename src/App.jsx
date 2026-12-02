@@ -174,7 +174,11 @@ function Discover({ onOpenCook, myCoords }) {
       <div className="discover-head">
         <h1>Home cooks near you</h1>
         <p className="lede">
-          {myCoords ? "Sorted by your real location" : "Sonipat · showing 5 km radius"}
+          {!myCoords
+            ? "Browse available home cooks."
+            : sort === "nearest"
+              ? "Nearest first when distance is available."
+              : "Distances are shown when available."}
         </p>
       </div>
 
