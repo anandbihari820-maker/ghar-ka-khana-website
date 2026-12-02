@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  BadgeCheck, ChefHat, ClipboardList, CookingPot, Flag, Link2,
+  BadgeCheck, ChefHat, ClipboardList, Flag, Link2,
   Mail, MapPin, Menu, MessageCircle, Plus, ShieldCheck, Star, X,
 } from "lucide-react";
 
@@ -39,6 +39,14 @@ const questions = [
   ["How do I become a home cook?", "Choose Become a cook to get started. Tell people what you make, which meals you offer, and how many extra portions you can cook."],
 ];
 
+function MarketplaceBrand({ onClick }) {
+  return (
+    <button type="button" className="market-brand" aria-label="Ghar Ka Khana home" onClick={onClick}>
+      <img src="/branding/ghar-ka-khana.webp" alt="" width="1254" height="1254" />
+    </button>
+  );
+}
+
 export function MarketplaceHeader({ view, nav, auth, onNavigate, onHow }) {
   const [open, setOpen] = useState(false);
   const findCook = nav.some(([id]) => id === "discover");
@@ -52,10 +60,7 @@ export function MarketplaceHeader({ view, nav, auth, onNavigate, onHow }) {
       }
     }}>
       <div className="market-wrap market-header-inner">
-        <button className="market-brand" onClick={() => { setOpen(false); onNavigate("landing"); }}>
-          <span className="market-brand-icon"><CookingPot size={22} aria-hidden="true" /></span>
-          Ghar Ka Khana
-        </button>
+        <MarketplaceBrand onClick={() => { setOpen(false); onNavigate("landing"); }} />
         <button className="market-menu" aria-label={open ? "Close navigation" : "Open navigation"}
           aria-expanded={open} aria-controls="market-nav" onClick={() => setOpen(!open)}>
           {open ? <X /> : <Menu />}
@@ -281,10 +286,7 @@ export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
     <footer className="market-footer">
       <div className="market-wrap market-footer-grid grid gap-8 sm:grid-cols-3">
         <div>
-          <button className="market-brand" onClick={() => onNavigate("landing")}>
-            <span className="market-brand-icon"><CookingPot size={22} aria-hidden="true" /></span>
-            Ghar Ka Khana
-          </button>
+          <MarketplaceBrand onClick={() => onNavigate("landing")} />
           <p>Home-cooked food, one neighbourhood at a time.</p>
         </div>
         <nav aria-label="Footer navigation">

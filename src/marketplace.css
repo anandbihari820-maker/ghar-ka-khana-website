@@ -30,11 +30,26 @@ body { margin: 0; }
 }
 .market-header-inner { display: flex; min-height: 4.65rem; gap: 1rem; align-items: center; justify-content: space-between; }
 .market-brand {
-  border: 0; background: transparent; color: inherit; display: inline-flex;
-  align-items: center; gap: .65rem; padding: 0; text-align: left; flex-shrink: 0;
-  font: 700 1.25rem/1.1 Fraunces, Georgia, serif;
+  display: block;
+  position: relative;
+  flex-shrink: 0;
+  width: 5.5rem;
+  aspect-ratio: 1.24;
+  padding: 0;
+  border: 0;
+  border-radius: .5rem;
+  overflow: hidden;
+  background: white;
 }
-.market-brand-icon { display: inline-grid; place-items: center; width: 2.55rem; height: 2.55rem; background: var(--turmeric); color: var(--ink); border-radius: .9rem; }
+.market-brand img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 110%;
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -51%);
+}
 .market-menu { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: .75rem; background: var(--card); color: var(--ink); }
 .market-nav {
   display: none; position: absolute; top: 100%; left: 0; right: 0; align-items: stretch;
@@ -109,6 +124,7 @@ body { margin: 0; }
 .market-faq details[open] summary svg { transform: rotate(45deg); }
 .market-faq details p { color: var(--ink-soft); padding: 0 1rem .95rem; margin: 0; }
 .market-footer { background: #30231c; color: #fff8ec; padding: 2.5rem 0 3.8rem; }
+.market-footer .market-brand { width: 8rem; }
 .market-footer-grid > div:first-child p { margin-top: .9rem; max-width: 30ch; color: #e7d1bd; }
 .market-footer h2 { font-size: 1.12rem; margin-bottom: .45rem; }
 .market-footer nav button, .market-footer-action { border: 0; background: transparent; color: #f6e2cf; padding: .38rem 0; display: flex; align-items: center; gap: .5rem; font-size: .9rem; text-decoration: none; }
