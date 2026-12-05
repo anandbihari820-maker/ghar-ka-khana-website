@@ -333,7 +333,7 @@ export function MarketplaceMission() {
       </div>
       <section className="market-mission-resources" aria-labelledby="market-mission-resources">
         <h2 id="market-mission-resources">Nutrition resources</h2>
-        <a href="https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI24thJune2024fin.pdf">Dietary Guidelines for Indians (ICMR–National Institute of Nutrition)</a>
+        <a href="https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI_2024.pdf">Dietary Guidelines for Indians (ICMR–National Institute of Nutrition)</a>
       </section>
     </article>
   );
