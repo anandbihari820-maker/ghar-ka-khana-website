@@ -79,8 +79,10 @@ run the migration in Supabase's SQL Editor with a database administrator account
 
 On a staging database with the production schema, test **Edit profile → Delete
 my account** with disposable customer and cook accounts. Verify that deletion
-removes the Auth user, profile, cook listing, and payout details. The database
-removes or retains related rows according to its existing foreign keys. If a
-constraint blocks the delete, the transaction rolls back and the user can
-contact support. Review those relationships against your records retention rules
-before deployment.
+removes the Auth user, original profile, cook listing, and payout details.
+Requests, messages, arrangements, reviews, and complaints linked to the original
+profile stay in place and point to a new profile labeled **Deleted account**.
+The replacement contains only the role and the generic display name, with no Auth
+account. Existing text and payment history are retained. If another constraint
+blocks the operation, the entire transaction rolls back. Use a disposable account
+with history to verify the result before deploying the frontend.
