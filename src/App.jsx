@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { supabase } from "./supabaseClient";
+import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
 import { MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketplace";
 import "./marketplace.css";
 
@@ -1338,6 +1338,20 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
 
 /* ---------------------------- Auth ---------------------------- */
 
+const GOOGLE_RETURN_PARAM = "google-sign-in";
+
+function clearGoogleReturn() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(GOOGLE_RETURN_PARAM)) return;
+
+  for (const key of [GOOGLE_RETURN_PARAM, "error", "error_code", "error_description"]) {
+    url.searchParams.delete(key);
+  }
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  if (!url.hash || fragment.has("error") || fragment.has("error_code")) url.hash = "";
+  window.history.replaceState(window.history.state, "", url);
+}
+
 async function ensureProfile(user) {
   const profileQuery = () => supabase
     .from("profiles")
@@ -1348,11 +1362,14 @@ async function ensureProfile(user) {
 
   let profile = existing;
   if (!profile) {
+    const googleCookSignup = user.app_metadata?.providers?.includes("google") &&
+      new URLSearchParams(window.location.search).get(GOOGLE_RETURN_PARAM) === "cook";
+    const preferredRole = user.user_metadata?.role ?? (googleCookSignup ? "cook" : "customer");
     const { error } = await supabase.from("profiles").upsert(
       {
         id: user.id,
-        role: user.user_metadata?.role === "cook" ? "cook" : "customer",
-        full_name: user.user_metadata?.full_name || "New user",
+        role: preferredRole === "cook" ? "cook" : "customer",
+        full_name: user.user_metadata?.full_name || user.user_metadata?.name || "New user",
       },
       { onConflict: "id", ignoreDuplicates: true }
     );
@@ -1409,7 +1426,7 @@ function otpErrorMessage(error, fallback) {
   }
 }
 
-function AuthPage({ onDone }) {
+function AuthPage({ onDone, googleReturnError }) {
   const [mode, setMode] = useState("login");
   const [method, setMethod] = useState("code");
   const [role, setRole] = useState("customer");
@@ -1418,11 +1435,41 @@ function AuthPage({ onDone }) {
   const [password, setPassword] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(googleReturnError ? "Google sign-in didn’t finish. Try again or continue by email." : "");
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(null);
   const isSignup = mode === "signup";
   const usePassword = method === "password";
+
+  async function continueWithGoogle() {
+    setError("");
+    setPending("google");
+    try {
+      if (!(await isGoogleSignInEnabled())) {
+        setError("Google sign-in isn’t available yet. You can continue by email.");
+        setPending(null);
+        return;
+      }
+      const redirectTo = new URL("/", window.location.origin);
+      redirectTo.searchParams.set(GOOGLE_RETURN_PARAM, isSignup ? role : "login");
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: redirectTo.href },
+      });
+      if (error) throw error;
+    } catch {
+      setError("Couldn’t open Google sign-in. Try again or continue by email.");
+      setPending(null);
+    }
+  }
+
+  useEffect(() => {
+    const resetGoogleButton = (event) => {
+      if (event.persisted) setPending((value) => value === "google" ? null : value);
+    };
+    window.addEventListener("pageshow", resetGoogleButton);
+    return () => window.removeEventListener("pageshow", resetGoogleButton);
+  }, []);
 
   async function submitCredentials(event) {
     event.preventDefault();
@@ -1701,6 +1748,10 @@ function AuthPage({ onDone }) {
               usePassword ? (isSignup ? "Create account" : "Log in with password") : "Send email code"}
           </button>
         </form>
+        <div className="auth-divider">or</div>
+        <button type="button" className="btn btn-ghost btn-block" onClick={continueWithGoogle} disabled={!!pending}>
+          {pending === "google" ? "Opening Google…" : "Continue with Google"}
+        </button>
       </div>
     </div>
   );
@@ -1871,6 +1922,7 @@ function EditProfile({ session, onBack, onLocationSaved }) {
 /* ---------------------------- App shell ---------------------------- */
 export default function App() {
   const [view, setView] = useState("landing");
+  const [googleReturnError, setGoogleReturnError] = useState(false);
   const [activeCook, setActiveCook] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const [session, setSession] = useState(undefined); // undefined = still checking
@@ -1881,8 +1933,14 @@ export default function App() {
   const user = session?.user;
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
+      if (event === "INITIAL_SESSION" && !newSession &&
+        new URLSearchParams(window.location.search).has(GOOGLE_RETURN_PARAM)) {
+        clearGoogleReturn();
+        setGoogleReturnError(true);
+        setView("auth");
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -1898,6 +1956,7 @@ export default function App() {
     ensureProfile(user)
       .then(({ role, latitude, longitude }) => {
         if (!active) return;
+        clearGoogleReturn();
         setRole(role);
         setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
       })
@@ -1919,6 +1978,7 @@ export default function App() {
   if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
 
   function navigate(next) {
+    setGoogleReturnError(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -1954,7 +2014,13 @@ export default function App() {
           </div>
         )}
         {view === "auth" && (
-          <AuthPage onDone={() => setView((current) => current === "auth" ? "landing" : current)} />
+          <AuthPage
+            googleReturnError={googleReturnError}
+            onDone={() => {
+              setGoogleReturnError(false);
+              setView((current) => current === "auth" ? "landing" : current);
+            }}
+          />
         )}
         {view === "landing" && (
           <MarketplaceHome
@@ -2162,6 +2228,8 @@ button{font-family:inherit; cursor:pointer;}
 .sent-card{text-align:center; max-width:420px;}
 .auth-card{background:var(--card); border:1px solid var(--line); border-radius:var(--market-radius); padding:clamp(22px,5vw,36px); max-width:440px; width:100%; box-shadow:var(--market-shadow);}
 .auth-card h1{font-weight:800; letter-spacing:-.045em; margin-bottom:18px;}
+.auth-divider{display:flex; align-items:center; gap:12px; margin:15px 0; color:var(--ink-soft); font-size:13px;}
+.auth-divider::before,.auth-divider::after{content:""; flex:1; height:1px; background:var(--line);}
 .auth-email-hint{margin:0 0 18px; overflow-wrap:anywhere;}
 .auth-code-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;}
 .text-input{width:100%; border:1.5px solid var(--line); border-radius:12px; padding:11px 14px; font-family:inherit; font-size:14px; background:var(--bg);}

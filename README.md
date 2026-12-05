@@ -61,3 +61,12 @@ addresses. After configuring email delivery, verify signup and returning-user
 login with an inbox you control.
 
 [Supabase email OTP setup](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Custom SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
+
+## Google sign-in
+
+1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Add the callback URL shown in Supabase's Google provider settings as an authorized redirect URI. For this project it is `https://cblvlwvrtvhgjhgpnbvz.supabase.co/auth/v1/callback`.
+2. In Supabase, open **Authentication → Sign In / Providers → Google**. Enable Google and enter the OAuth client ID and secret there.
+3. Under **Authentication → URL Configuration**, set the Site URL to `https://gharka-khana.in`. To test from another host, add `/?google-sign-in=*` on that exact origin to the **Redirect URLs** allowlist. For example, `http://localhost:5173/?google-sign-in=*` allows local testing.
+4. Open the site and select **Continue with Google**. Verify that a new user can sign up and a returning user reaches their existing profile. Test the cook role by selecting **Sign up → A home cook** before continuing with Google.
+
+[Google OAuth setup for Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
