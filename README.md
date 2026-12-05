@@ -42,9 +42,13 @@ To stop either one, click into its Terminal and press `Ctrl + C`.
 Any time you (or I) edit `src/App.jsx`, just save the file — the
 site in your browser updates automatically, no restart needed.
 
-## Email one-time codes
+## Email code and password login
 
-Before deploying the passwordless flow, open **Authentication → Email Templates**
+Users can choose **Email code** or **Password** when logging in or signing up.
+Existing users with a password can keep using it. When email confirmations
+are enabled, new password accounts verify their email with a code at signup.
+
+Before deploying, open **Authentication → Email Templates**
 in the Supabase project. Update **Magic Link** and **Confirm signup** so the
 email body displays `{{ .Token }}`. For example, use
 `<p>Your Ghar Ka Khana code is <strong>{{ .Token }}</strong>.</p>`.

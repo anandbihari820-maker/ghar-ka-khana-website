@@ -1411,28 +1411,77 @@ function otpErrorMessage(error, fallback) {
 
 function AuthPage({ onDone }) {
   const [mode, setMode] = useState("login");
+  const [method, setMethod] = useState("code");
   const [role, setRole] = useState("customer");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(null);
   const isSignup = mode === "signup";
+  const usePassword = method === "password";
+
+  async function submitCredentials(event) {
+    event.preventDefault();
+    const address = email.trim();
+    const name = fullName.trim();
+    if (isSignup && !name) {
+      setError("Enter your full name.");
+      return;
+    }
+    if (!usePassword) {
+      await sendCode(address);
+      return;
+    }
+
+    setError("");
+    setPending("password");
+    try {
+      const { data, error } = isSignup
+        ? await supabase.auth.signUp({
+            email: address,
+            password,
+            options: { data: { full_name: name, role } },
+          })
+        : await supabase.auth.signInWithPassword({ email: address, password });
+      if (error) throw error;
+      if (data.session) {
+        onDone();
+      } else if (isSignup) {
+        setPassword("");
+        setSentTo(address);
+      } else {
+        throw new Error("Login did not return a session.");
+      }
+    } catch (error) {
+      const message = {
+        invalid_credentials: "Check your email and password, or log in with an email code.",
+        email_not_confirmed: "Confirm your email using the message from signup before logging in with your password.",
+        weak_password: error.message,
+      }[error.code];
+      setError(message || otpErrorMessage(error, "Couldn’t continue with your password. Try again in a moment."));
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function sendCode(address) {
     setError("");
     setStatus("");
     setPending("send");
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: address,
-        options: {
-          shouldCreateUser: isSignup,
-          data: isSignup ? { full_name: fullName.trim(), role } : undefined,
-        },
-      });
+      const { error } = isSignup && usePassword
+        ? await supabase.auth.resend({ type: "signup", email: address })
+        : await supabase.auth.signInWithOtp({
+            email: address,
+            options: {
+              shouldCreateUser: isSignup,
+              data: isSignup ? { full_name: fullName.trim(), role } : undefined,
+            },
+          });
       if (error) throw error;
       setSentTo(address);
       setCode("");
@@ -1528,6 +1577,7 @@ function AuthPage({ onDone }) {
             className={"pill" + (mode === "login" ? " pill-active" : "")}
             onClick={() => {
               setMode("login");
+              setPassword("");
               setError("");
             }}
             type="button"
@@ -1540,6 +1590,7 @@ function AuthPage({ onDone }) {
             className={"pill" + (isSignup ? " pill-active" : "")}
             onClick={() => {
               setMode("signup");
+              setPassword("");
               setError("");
             }}
             type="button"
@@ -1552,14 +1603,30 @@ function AuthPage({ onDone }) {
 
         <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
 
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          if (isSignup && !fullName.trim()) {
-            setError("Enter your full name.");
-            return;
-          }
-          sendCode(email.trim());
-        }}>
+        <form onSubmit={submitCredentials}>
+          <div className="form-block">
+            <div className="pill-set" role="group" aria-label={isSignup ? "Signup method" : "Login method"}>
+              {[
+                ["code", "Email code"],
+                ["password", "Password"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={"pill" + (method === value ? " pill-active" : "")}
+                  aria-pressed={method === value}
+                  disabled={!!pending}
+                  onClick={() => {
+                    setMethod(value);
+                    setPassword("");
+                    setError("");
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {isSignup && (
             <>
               <div className="form-block">
@@ -1612,9 +1679,26 @@ function AuthPage({ onDone }) {
               required
             />
           </div>
+          {usePassword && (
+            <div className="form-block">
+              <label htmlFor="auth-password">Password</label>
+              <input
+                id="auth-password"
+                className="text-input"
+                type="password"
+                autoComplete={isSignup ? "new-password" : "current-password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                minLength={isSignup ? 6 : undefined}
+                disabled={!!pending}
+                required
+              />
+            </div>
+          )}
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="btn btn-rust btn-block" disabled={!!pending}>
-            {pending === "send" ? "Sending…" : "Send email code"}
+            {pending === "send" ? "Sending…" : pending ? "Please wait…" :
+              usePassword ? (isSignup ? "Create account" : "Log in with password") : "Send email code"}
           </button>
         </form>
       </div>
