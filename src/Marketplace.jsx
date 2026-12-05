@@ -207,8 +207,19 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
       </section>
 
       <section className="market-wrap market-section market-how" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
-        <SectionTitle id="market-how" title="How it works" />
-        <IconCards items={steps} />
+        <div>
+          <SectionTitle id="market-how" title="How it works" />
+          <IconCards items={steps} />
+        </div>
+        <img
+          className="market-how-photo"
+          src="/food/how-it-works.jpg"
+          alt="Indian thali with flatbread, rice, and vegetable curries on a steel plate"
+          width="625"
+          height="350"
+          loading="lazy"
+          decoding="async"
+        />
       </section>
 
       <section className="market-wrap market-section" aria-labelledby="market-cooks" data-market-reveal>
