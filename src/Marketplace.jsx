@@ -307,6 +307,7 @@ export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
         <div>
           <h2>Help &amp; sharing</h2>
           <button className="market-footer-action" onClick={onHelp}><MessageCircle size={17} aria-hidden="true" /> Help and FAQs</button>
+          <a className="market-footer-action" href="/privacy.html">Privacy Policy</a>
           <button className="market-footer-action" onClick={share}><Link2 size={17} aria-hidden="true" /> Share this site</button>
           {contactEmail && <a className="market-footer-action" href={`mailto:${contactEmail}`}><Mail size={17} aria-hidden="true" /> Contact support</a>}
           <a className="market-footer-action" href={`https://wa.me/?text=${encodeURIComponent(publicSite)}`}><MessageCircle size={17} aria-hidden="true" /> Share on WhatsApp</a>
