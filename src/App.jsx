@@ -2019,12 +2019,10 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
 }
 
 /* ---------------------------- App shell ---------------------------- */
-const ABOUT_PATH = "/who-we-are";
+const ABOUT_PATH = "/who-we-are.html";
 
 function publicView() {
-  return window.location.pathname === ABOUT_PATH || window.location.pathname === ABOUT_PATH + "/"
-    ? "about"
-    : "landing";
+  return window.location.pathname === ABOUT_PATH ? "about" : "landing";
 }
 
 export default function App() {
@@ -2050,9 +2048,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const title = document.title;
-    if (view === "about") document.title = "Who We Are | Ghar Ka Khana";
-    return () => { document.title = title; };
+    document.title = view === "about" ? "Who We Are | Ghar Ka Khana" : "Ghar Ka Khana";
   }, [view]);
 
   useEffect(() => {
