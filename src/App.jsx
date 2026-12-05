@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
-import { MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketplace";
+import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketplace";
 import "./marketplace.css";
 
 // Your backend, running locally (see the backend/README.md you set up).
@@ -2019,8 +2019,16 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
 }
 
 /* ---------------------------- App shell ---------------------------- */
+const ABOUT_PATH = "/who-we-are";
+
+function publicView() {
+  return window.location.pathname === ABOUT_PATH || window.location.pathname === ABOUT_PATH + "/"
+    ? "about"
+    : "landing";
+}
+
 export default function App() {
-  const [view, setView] = useState("landing");
+  const [view, setView] = useState(publicView);
   const [googleReturnError, setGoogleReturnError] = useState(false);
   const [authEntryRole, setAuthEntryRole] = useState("customer");
   const [activeCook, setActiveCook] = useState(null);
@@ -2034,9 +2042,23 @@ export default function App() {
   const user = session?.user;
 
   useEffect(() => {
+    function restorePublicView() {
+      setView(publicView());
+    }
+    window.addEventListener("popstate", restorePublicView);
+    return () => window.removeEventListener("popstate", restorePublicView);
+  }, []);
+
+  useEffect(() => {
+    const title = document.title;
+    if (view === "about") document.title = "Who We Are | Ghar Ka Khana";
+    return () => { document.title = title; };
+  }, [view]);
+
+  useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
-      if (event === "SIGNED_OUT") setView("landing");
+      if (event === "SIGNED_OUT") setView((current) => current === "about" ? current : "landing");
       if (event === "INITIAL_SESSION" && !newSession) {
         const intent = getGoogleIntent();
         if (intent) {
@@ -2081,14 +2103,19 @@ export default function App() {
 
   const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
 
-  const nav = [];
-  if (!user || role === "customer") nav.push(["discover", "Find a cook"]);
-  nav.push(["cook", role === "cook" ? "Cook dashboard" : "Become a cook"]);
+  const nav = [["about", "Who We Are"]];
+  if (user && role === "customer") nav.push(["discover", "Discover"]);
+  if (user && role === "cook") nav.push(["cook", "Cook dashboard"]);
   if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
 
   function navigate(next) {
     setGoogleReturnError(false);
     setAccountDeleted(false);
+    if (next === "about" && publicView() !== "about") {
+      window.history.pushState(null, "", ABOUT_PATH);
+    } else if (next !== "about" && publicView() === "about") {
+      window.history.pushState(null, "", "/");
+    }
     if (!user && (next === "discover" || next === "cook")) {
       setAuthEntryRole(next === "cook" ? "cook" : "customer");
       setView("auth");
@@ -2111,7 +2138,7 @@ export default function App() {
   }
 
   function goToSection(id) {
-    setView("landing");
+    navigate("landing");
     requestAnimationFrame(() => {
       requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
     });
@@ -2132,6 +2159,7 @@ export default function App() {
         onHow={() => goToSection("how-it-works")} />
 
       <main>
+        {view === "about" && <MarketplaceAbout onHow={() => goToSection("how-it-works")} />}
         {accountDeleted && <p className="page" role="status">Your Ghar Ka Khana account was deleted.</p>}
         {user && profileError && (
           <div className="page">
@@ -2249,15 +2277,15 @@ export default function App() {
 
       {session && (
         <nav className="mobile-nav">
-          <button className={view === "landing" ? "active" : ""} onClick={() => setView("landing")}><span>Home</span></button>
+          <button className={view === "landing" ? "active" : ""} onClick={() => navigate("landing")}><span>Home</span></button>
           {role === "customer" && (
-            <button className={view === "discover" ? "active" : ""} onClick={() => setView("discover")}><span>Discover</span></button>
+            <button className={view === "discover" ? "active" : ""} onClick={() => navigate("discover")}><span>Discover</span></button>
           )}
           {role === "cook" && (
-            <button className={view === "cook" ? "active" : ""} onClick={() => setView("cook")}><span>Cook</span></button>
+            <button className={view === "cook" ? "active" : ""} onClick={() => navigate("cook")}><span>Cook</span></button>
           )}
-          <button className={view === "myrequests" ? "active" : ""} onClick={() => setView("myrequests")}><span>Requests</span></button>
-          <button className={view === "editprofile" ? "active" : ""} onClick={() => setView("editprofile")}><span>Profile</span></button>
+          <button className={view === "myrequests" ? "active" : ""} onClick={() => navigate("myrequests")}><span>Requests</span></button>
+          <button className={view === "editprofile" ? "active" : ""} onClick={() => navigate("editprofile")}><span>Profile</span></button>
         </nav>
       )}
     </div>

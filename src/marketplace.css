@@ -230,6 +230,18 @@ body { margin: 0; }
 .market-earn .market-primary:hover { background: #ffdfbc; }
 .market-earn-copy > svg { color: var(--turmeric); margin-bottom: .55rem; }
 .market-earn p { line-height: 1.7; max-width: 42ch; margin-bottom: 1.15rem; }
+
+.market-about { max-width: 66rem; }
+.market-about-intro { display: grid; gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
+.market-about h1 { font-size: clamp(2.75rem, 7vw, 5rem); font-weight: 800; margin-bottom: 1rem; }
+.market-about-intro p { color: var(--ink-soft); max-width: 54ch; line-height: 1.7; }
+.market-about-intro p:first-of-type { color: var(--ink); font-size: clamp(1.15rem, 2vw, 1.4rem); }
+.market-about-intro img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--market-radius); }
+.market-about-details { margin-block: clamp(1.5rem, 4vw, 3rem); }
+.market-about-details h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); }
+@media (min-width: 768px) {
+  .market-about-intro { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
 .market-story blockquote { margin: 0 0 .85rem; line-height: 1.55; font: 600 1.14rem/1.55 Fraunces, Georgia, serif; }
 .market-story figcaption { color: var(--curry); font-weight: 700; font-size: .875rem; }
 .market-faq { max-width: 48rem; }
