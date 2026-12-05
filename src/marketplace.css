@@ -239,6 +239,17 @@ body { margin: 0; }
 .market-about-intro img { display: block; width: 100%; height: auto; border-radius: var(--market-radius); }
 .market-about-details { margin-block: clamp(1.5rem, 4vw, 3rem); }
 .market-about-details h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); }
+.market-mission { max-width: 66rem; }
+.market-mission-intro {
+  background: #1d3829; color: #fff8ec; border-radius: var(--market-radius);
+  padding: clamp(1.5rem, 5vw, 3.5rem); margin-bottom: clamp(1rem, 3vw, 2rem);
+}
+.market-mission h1 { font-size: clamp(2.75rem, 7vw, 5rem); font-weight: 800; margin-bottom: 1rem; }
+.market-mission-intro p { max-width: 53ch; font-size: clamp(1.06rem, 2vw, 1.35rem); line-height: 1.65; margin: 0; }
+.market-mission h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); line-height: 1.2; }
+.market-mission .market-info-card p { line-height: 1.65; margin-bottom: 1rem; }
+.market-mission a { color: var(--curry); font-weight: 600; text-underline-offset: .18em; }
+.market-mission-resources { padding-top: 1.75rem; }
 @media (min-width: 768px) {
   .market-about-intro { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 }

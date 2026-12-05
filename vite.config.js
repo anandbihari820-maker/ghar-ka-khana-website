@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      input: ["index.html", "who-we-are.html"],
+      input: ["index.html", "who-we-are.html", "our-mission.html"],
     },
   },
 });

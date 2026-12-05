@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  ArrowRight, BadgeCheck, ChefHat, ClipboardList, Flag, Link2,
-  Mail, MapPin, Menu, MessageCircle, Plus, Star, X,
+  ArrowRight, BadgeCheck, BriefcaseBusiness, ChefHat, ClipboardList, CookingPot,
+  Flag, HeartPulse, Link2, Mail, MapPin, Menu, MessageCircle, Plus, Star, Venus, X,
 } from "lucide-react";
 
 const contactEmail = import.meta.env.VITE_SUPPORT_EMAIL;
@@ -307,6 +307,38 @@ export function MarketplaceAbout({ onHow }) {
   );
 }
 
+const missionGoals = [
+  [CookingPot, "Connect people through food", "Help people looking for regular home-cooked meals find nearby cooks who can prepare and serve them. Give both sides a place to agree on meals, timing, and price.", 2, "Zero Hunger"],
+  [BriefcaseBusiness, "Create earning opportunities", "Help home cooks earn from skills they already have. Cooks decide what to offer, how many portions they can prepare, and what to charge.", 8, "Decent Work and Economic Growth"],
+  [Venus, "Empower women", "Women make up nearly half of India’s population. Our long-term ambition is to expand access to paid work for women across the country, with more control over their schedules and earnings.", 5, "Gender Equality"],
+  [HeartPulse, "Teach nutrition and healthy living", "We want to make practical, evidence-based food education accessible across India. That includes balanced meals, safe food handling, and everyday habits that support good health.", 3, "Good Health and Well-Being"],
+];
+
+export function MarketplaceMission() {
+  return (
+    <article className="market-wrap market-section market-mission" aria-labelledby="market-mission-title">
+      <div className="market-mission-intro">
+        <h1 id="market-mission-title">Our Mission</h1>
+        <p>Connect people who want home-cooked meals with the people who prepare them, create more ways for women to earn, and help communities across India eat well and live healthier lives.</p>
+      </div>
+      <div className="market-grid grid gap-4 md:grid-cols-2">
+        {missionGoals.map(([Icon, title, description, goal, goalName]) => (
+          <section className="market-info-card" key={goal}>
+            <span className="market-icon"><Icon size={24} aria-hidden="true" /></span>
+            <h2>{title}</h2>
+            <p>{description}</p>
+            <a href={`https://sdgs.un.org/goals/goal${goal}`}>UN Goal {goal} · {goalName}</a>
+          </section>
+        ))}
+      </div>
+      <section className="market-mission-resources" aria-labelledby="market-mission-resources">
+        <h2 id="market-mission-resources">Nutrition resources</h2>
+        <a href="https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI24thJune2024fin.pdf">Dietary Guidelines for Indians (ICMR–National Institute of Nutrition)</a>
+      </section>
+    </article>
+  );
+}
+
 export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
   const [copied, setCopied] = useState(false);
   async function share() {
@@ -332,6 +364,7 @@ export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
         <nav aria-label="Footer navigation">
           <h2>Explore</h2>
           <button onClick={() => onNavigate("about")}>Who We Are</button>
+          <button onClick={() => onNavigate("mission")}>Our Mission</button>
           <button onClick={onHow}>How it works</button>
         </nav>
         <div>

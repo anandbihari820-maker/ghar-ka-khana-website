@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
-import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome } from "./Marketplace";
+import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome, MarketplaceMission } from "./Marketplace";
 import "./marketplace.css";
 
 // Your backend, running locally (see the backend/README.md you set up).
@@ -2019,10 +2019,13 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
 }
 
 /* ---------------------------- App shell ---------------------------- */
-const ABOUT_PATH = "/who-we-are.html";
+const publicPages = {
+  about: { path: "/who-we-are.html", title: "Who We Are" },
+  mission: { path: "/our-mission.html", title: "Our Mission" },
+};
 
 function publicView() {
-  return window.location.pathname === ABOUT_PATH ? "about" : "landing";
+  return Object.keys(publicPages).find((view) => publicPages[view].path === window.location.pathname) ?? "landing";
 }
 
 export default function App() {
@@ -2048,13 +2051,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = view === "about" ? "Who We Are | Ghar Ka Khana" : "Ghar Ka Khana";
+    const page = publicPages[view];
+    document.title = page ? `${page.title} | Ghar Ka Khana` : "Ghar Ka Khana";
   }, [view]);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
-      if (event === "SIGNED_OUT") setView((current) => current === "about" ? current : "landing");
+      if (event === "SIGNED_OUT") setView(publicView());
       if (event === "INITIAL_SESSION" && !newSession) {
         const intent = getGoogleIntent();
         if (intent) {
@@ -2099,7 +2103,7 @@ export default function App() {
 
   const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
 
-  const nav = [["about", "Who We Are"]];
+  const nav = Object.entries(publicPages).map(([id, page]) => [id, page.title]);
   if (user && role === "customer") nav.push(["discover", "Discover"]);
   if (user && role === "cook") nav.push(["cook", "Cook dashboard"]);
   if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
@@ -2107,10 +2111,10 @@ export default function App() {
   function navigate(next) {
     setGoogleReturnError(false);
     setAccountDeleted(false);
-    if (next === "about" && publicView() !== "about") {
-      window.history.pushState(null, "", ABOUT_PATH);
-    } else if (next !== "about" && publicView() === "about") {
-      window.history.pushState(null, "", "/");
+    const nextPage = publicPages[next];
+    if (nextPage || publicPages[publicView()]) {
+      const nextPath = nextPage?.path ?? "/";
+      if (nextPath !== window.location.pathname) window.history.pushState(null, "", nextPath);
     }
     if (!user && (next === "discover" || next === "cook")) {
       setAuthEntryRole(next === "cook" ? "cook" : "customer");
@@ -2156,6 +2160,7 @@ export default function App() {
 
       <main>
         {view === "about" && <MarketplaceAbout onHow={() => goToSection("how-it-works")} />}
+        {view === "mission" && <MarketplaceMission />}
         {accountDeleted && <p className="page" role="status">Your Ghar Ka Khana account was deleted.</p>}
         {user && profileError && (
           <div className="page">
