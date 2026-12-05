@@ -2066,7 +2066,7 @@ export default function App() {
 
 /* ---------------------------- styles ---------------------------- */
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap');
 
 *{box-sizing:border-box}
 .app-root{background:var(--bg); color:var(--ink); line-height:1.5;}
@@ -2160,7 +2160,8 @@ button{font-family:inherit; cursor:pointer;}
 .form-block>label{display:block; font-family:'IBM Plex Mono',monospace; font-size:12px; text-transform:uppercase; color:var(--ink-soft); margin-bottom:8px;}
 .form-block textarea{width:100%; border:1.5px solid var(--line); border-radius:12px; padding:12px; font-family:inherit; font-size:14px; background:var(--card); resize:vertical;}
 .sent-card{text-align:center; max-width:420px;}
-.auth-card{background:var(--card); border:1px solid var(--line); border-radius:20px; padding:32px; max-width:420px; width:100%;}
+.auth-card{background:var(--card); border:1px solid var(--line); border-radius:var(--market-radius); padding:clamp(22px,5vw,36px); max-width:440px; width:100%; box-shadow:var(--market-shadow);}
+.auth-card h1{font-weight:800; letter-spacing:-.045em; margin-bottom:18px;}
 .auth-email-hint{margin:0 0 18px; overflow-wrap:anywhere;}
 .auth-code-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;}
 .text-input{width:100%; border:1.5px solid var(--line); border-radius:12px; padding:11px 14px; font-family:inherit; font-size:14px; background:var(--bg);}

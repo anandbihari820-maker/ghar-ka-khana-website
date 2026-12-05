@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  BadgeCheck, ChefHat, ClipboardList, Flag, Link2,
-  Mail, MapPin, Menu, MessageCircle, Plus, ShieldCheck, Star, X,
+  ArrowRight, BadgeCheck, ChefHat, ClipboardList, Flag, Link2,
+  Mail, MapPin, Menu, MessageCircle, Plus, Star, X,
 } from "lucide-react";
 
 const contactEmail = import.meta.env.VITE_SUPPORT_EMAIL;
@@ -49,7 +49,6 @@ function MarketplaceBrand({ onClick }) {
 
 export function MarketplaceHeader({ view, nav, auth, onNavigate, onHow }) {
   const [open, setOpen] = useState(false);
-  const findCook = nav.some(([id]) => id === "discover");
   const links = nav.filter(([id]) => id !== "landing");
 
   return (
@@ -71,8 +70,7 @@ export function MarketplaceHeader({ view, nav, auth, onNavigate, onHow }) {
             <button key={id} aria-current={view === id ? "page" : undefined}
               onClick={() => { setOpen(false); onNavigate(id); }}>{label}</button>
           ))}
-          {auth && <button onClick={() => { setOpen(false); auth.action(); }}>{auth.label}</button>}
-          {findCook && <button className="market-button market-primary" onClick={() => { setOpen(false); onNavigate("discover"); }}>Request to Connect</button>}
+          {auth && <button className="market-button market-primary" onClick={() => { setOpen(false); auth.action(); }}>{auth.label}</button>}
         </nav>
       </div>
     </header>
@@ -191,22 +189,23 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
 
   return (
     <div className="market-home">
-      <section className="market-wrap market-hero grid items-center gap-8 lg:grid-cols-2" aria-labelledby="market-hero-title">
-        <div>
-          <h1 id="market-hero-title">Ghar jaisa khana,<br /><em>apne area mein</em></h1>
-          <p className="market-hero-copy">Regular, affordable home-cooked meals for students, bachelors and anyone living away from home.</p>
-          <div className="market-actions flex flex-wrap gap-3">
-            <button className="market-button market-primary" onClick={goDiscover}>Request to Connect</button>
-            <button className="market-button market-secondary" onClick={goCook}>I’m a home cook</button>
+      <section className="market-hero" aria-labelledby="market-hero-title">
+        <div className="market-wrap market-hero-inner">
+          <div className="market-hero-text">
+            <h1 id="market-hero-title">Ghar jaisa<br />khana, <em>nearby.</em></h1>
+            <p className="market-hero-copy">Find a home cook in your neighbourhood and arrange regular meals that fit your day.</p>
+            <div className="market-actions flex flex-wrap gap-3">
+              <button className="market-button market-primary" onClick={goDiscover}>Find a cook <ArrowRight size={18} aria-hidden="true" /></button>
+              <button className="market-button market-secondary" onClick={goCook}>I’m a home cook</button>
+            </div>
           </div>
-          <p className="market-trust-line"><ShieldCheck size={19} aria-hidden="true" /> Not a delivery app. Real home cooks near you.</p>
+          <figure className="market-hero-photo">
+            <img src="/food/home-cook.webp" alt="A smiling home cook holding a thali with dal, rice, sabzi and roti" width="850" height="850" fetchPriority="high" />
+          </figure>
         </div>
-        <figure className="market-hero-photo">
-          <img src="/food/hero.jpg" alt="Indian thali with roti, dal and sabzi on a steel plate" width="1400" height="950" fetchpriority="high" />
-        </figure>
       </section>
 
-      <section className="market-band" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
+      <section className="market-band market-how" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
         <div className="market-wrap market-section">
           <SectionTitle id="market-how" title="How it works" />
           <IconCards items={steps} />
