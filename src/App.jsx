@@ -1810,7 +1810,7 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteText, setDeleteText] = useState("");
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
@@ -1879,7 +1879,7 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
 
   const deleteAccount = async (event) => {
     event.preventDefault();
-    if (deleteText.trim() !== "DELETE" || deleting) return;
+    if (!deleteConfirmed || deleting || saving || locating) return;
     setDeleting(true);
     setDeleteError("");
 
@@ -1991,22 +1991,20 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
         </p>
         {confirmDelete ? (
           <form onSubmit={deleteAccount}>
-            <div className="form-block">
-              <label htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
+            <label className="account-removal-confirmation">
               <input
-                id="delete-account-confirmation"
-                className="text-input"
-                value={deleteText}
-                onChange={(event) => setDeleteText(event.target.value)}
+                type="checkbox"
+                checked={deleteConfirmed}
+                onChange={(event) => setDeleteConfirmed(event.target.checked)}
                 disabled={deleting}
-                autoComplete="off"
                 autoFocus
                 required
               />
-            </div>
+              <span>I understand that deleting my account is permanent.</span>
+            </label>
             {deleteError && <p className="auth-error" role="alert">{deleteError}</p>}
             <div className="account-removal-actions">
-              <button className="btn btn-rust" disabled={deleteText.trim() !== "DELETE" || deleting || saving || locating}>
+              <button type="submit" className="btn btn-rust" disabled={!deleteConfirmed || deleting || saving || locating}>
                 {deleting ? "Deleting…" : "Permanently delete account"}
               </button>
               <button
@@ -2015,7 +2013,7 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
                 disabled={deleting}
                 onClick={() => {
                   setConfirmDelete(false);
-                  setDeleteText("");
+                  setDeleteConfirmed(false);
                   setDeleteError("");
                 }}
               >
@@ -2398,6 +2396,8 @@ button{font-family:inherit; cursor:pointer;}
 .account-removal{max-width:480px;}
 .account-removal h2{font-size:22px;}
 .account-removal > p{margin-bottom:14px;}
+.account-removal-confirmation{display:flex; align-items:center; gap:10px; min-height:44px; margin-bottom:14px; cursor:pointer;}
+.account-removal-confirmation input{width:18px; height:18px; margin:0; flex-shrink:0; accent-color:var(--rust);}
 .account-removal-actions{display:flex; flex-wrap:wrap; gap:8px;}
 .payout-card{border:1.5px dashed var(--steel); background:rgba(124,139,147,.06);}
 .live-row{display:flex; justify-content:space-between; align-items:center; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line);}
