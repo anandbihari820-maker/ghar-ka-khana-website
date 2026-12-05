@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/who-we-are", "destination": "/index.html" }
+  ]
+}

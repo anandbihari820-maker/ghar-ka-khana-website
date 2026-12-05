@@ -36,7 +36,7 @@ const questions = [
   ["Does Ghar Ka Khana deliver meals?", "Ghar Ka Khana introduces you to cooks nearby. Ask the cook about pickup and any delivery options they offer."],
   ["How much do meals cost?", "Cooks set their own prices. Check the price shown on their profile and agree on what it covers before committing."],
   ["Can I ask about allergies or dietary needs?", "Yes. Discuss ingredients, preparation and dietary needs with the cook before making an arrangement."],
-  ["How do I become a home cook?", "Choose Become a cook to get started. Tell people what you make, which meals you offer, and how many extra portions you can cook."],
+  ["How do I become a home cook?", "Choose I’m a home cook to get started. Tell people what you make, which meals you offer, and how many extra portions you can cook."],
 ];
 
 function MarketplaceBrand({ onClick }) {
@@ -278,6 +278,35 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
   );
 }
 
+export function MarketplaceAbout({ onHow }) {
+  return (
+    <article className="market-wrap market-section market-about" aria-labelledby="market-about-title">
+      <div className="market-about-intro">
+        <div>
+          <h1 id="market-about-title">Who We Are</h1>
+          <p>Ghar Ka Khana connects people looking for regular home-cooked meals with home cooks in their neighbourhood.</p>
+          <p>We want it to be easier to find a familiar meal when you’re living away from home or juggling a busy schedule. We also help people who already cook at home earn by offering a few extra portions.</p>
+        </div>
+        <img src="/food/home-cook.webp" alt="A home cook holding a thali with dal, rice, sabzi and roti"
+          width="850" height="850" />
+      </div>
+      <div className="market-about-details grid gap-4 md:grid-cols-2">
+        <section className="market-info-card">
+          <h2>For people looking for meals</h2>
+          <p>Browse nearby cooks, see what they make, and request to connect. You can agree with the cook on meals, price, timing, and pickup or delivery options.</p>
+        </section>
+        <section className="market-info-card">
+          <h2>For home cooks</h2>
+          <p>Share the food you already make with people nearby. You decide what to offer, how many portions you can make, and what to charge.</p>
+        </section>
+      </div>
+      <button className="market-button market-secondary" onClick={onHow}>
+        How it works <ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </article>
+  );
+}
+
 export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
   const [copied, setCopied] = useState(false);
   async function share() {
@@ -302,9 +331,8 @@ export function MarketplaceFooter({ onNavigate, onHow, onHelp }) {
         </div>
         <nav aria-label="Footer navigation">
           <h2>Explore</h2>
+          <button onClick={() => onNavigate("about")}>Who We Are</button>
           <button onClick={onHow}>How it works</button>
-          <button onClick={() => onNavigate("discover")}>Find a cook</button>
-          <button onClick={() => onNavigate("cook")}>Become a cook</button>
         </nav>
         <div>
           <h2>Help &amp; sharing</h2>
