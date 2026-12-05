@@ -191,25 +191,24 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
     <div className="market-home">
       <section className="market-hero" aria-labelledby="market-hero-title">
         <div className="market-wrap market-hero-inner">
-          <div className="market-hero-text">
-            <h1 id="market-hero-title">Ghar jaisa<br />khana, <em>nearby.</em></h1>
-            <p className="market-hero-copy">Find a home cook in your neighbourhood and arrange regular meals that fit your day.</p>
-            <div className="market-actions flex flex-wrap gap-3">
-              <button className="market-button market-primary" onClick={goDiscover}>Find a cook <ArrowRight size={18} aria-hidden="true" /></button>
-              <button className="market-button market-secondary" onClick={goCook}>I’m a home cook</button>
-            </div>
+          <h1 id="market-hero-title">Home-cooked food.<br /><span>Closer to home.</span></h1>
+          <div className="market-hero-panel market-hero-find">
+            <p>Find a home cook nearby and arrange regular meals that fit your day.</p>
+            <button className="market-button market-primary" onClick={goDiscover}>Find a cook <ArrowRight size={18} aria-hidden="true" /></button>
           </div>
           <figure className="market-hero-photo">
             <img src="/food/home-cook.webp" alt="A smiling home cook holding a thali with dal, rice, sabzi and roti" width="850" height="850" fetchPriority="high" />
           </figure>
+          <div className="market-hero-panel market-hero-cook">
+            <p>Already cooking at home? Share extra portions with your neighbours.</p>
+            <button className="market-button market-secondary" onClick={goCook}>I’m a home cook <ArrowRight size={18} aria-hidden="true" /></button>
+          </div>
         </div>
       </section>
 
-      <section className="market-band market-how" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
-        <div className="market-wrap market-section">
-          <SectionTitle id="market-how" title="How it works" />
-          <IconCards items={steps} />
-        </div>
+      <section className="market-wrap market-section market-how" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
+        <SectionTitle id="market-how" title="How it works" />
+        <IconCards items={steps} />
       </section>
 
       <section className="market-wrap market-section" aria-labelledby="market-cooks" data-market-reveal>

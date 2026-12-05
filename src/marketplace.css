@@ -18,15 +18,15 @@
 body { margin: 0; }
 :root { scroll-behavior: smooth; }
 .app-root {
-  --bg: #fff5e8;
-  --card: #fffaf2;
-  --ink: #251811;
-  --ink-soft: #604a3c;
+  --bg: #f6f5ed;
+  --card: #fffdf7;
+  --ink: #19221b;
+  --ink-soft: #4e5b50;
   --rust: #ba2215;
   --rust-dark: #87180f;
   --turmeric: #ffc27a;
   --curry: #315843;
-  --line: #e7d2be;
+  --line: #dedfd4;
   --steel: #7c8b93;
   --market-shadow: 0 10px 24px rgb(70 36 13 / 7%);
   --market-radius: 1.5rem;
@@ -40,7 +40,7 @@ body { margin: 0; }
 .market-wrap { width: min(100% - 2rem, 74rem); margin-inline: auto; }
 .market-header {
   position: sticky; top: 0; z-index: 20;
-  background: rgb(255 245 232 / 96%); border-bottom: 1px solid var(--line);
+  background: rgb(246 245 237 / 96%); border-bottom: 1px solid var(--line);
   backdrop-filter: blur(10px);
 }
 .market-header-inner { display: flex; min-height: 4.65rem; gap: 1rem; align-items: center; justify-content: space-between; }
@@ -73,97 +73,109 @@ body { margin: 0; }
 }
 .market-nav.is-open { display: flex; flex-direction: column; }
 .market-nav button:not(.market-button) { min-height: 44px; text-align: left; background: transparent; border: 0; color: var(--ink-soft); padding: .55rem .65rem; font-size: .875rem; font-weight: 600; border-radius: .5rem; }
-.market-nav button:not(.market-button):hover, .market-nav [aria-current] { background: #f6e7d2; color: var(--ink); }
+.market-nav button:not(.market-button):hover, .market-nav [aria-current] { background: #e9ece0; color: var(--ink); }
 .market-button {
   display: inline-flex; justify-content: center; align-items: center; min-height: 46px;
   padding: .7rem 1.15rem; border-radius: 999px; gap: .6rem; font-size: .9rem; line-height: 1.25;
   font-weight: 700; text-align: center; transition: background-color .18s, box-shadow .18s, transform .18s;
 }
 .market-button:hover { transform: translateY(-2px); }
-.market-primary { color: white; background: var(--rust); border: 1px solid var(--rust); }
-.market-primary:hover { background: var(--rust-dark); border-color: var(--rust-dark); }
+.market-primary { color: white; background: #243e2e; border: 1px solid #243e2e; }
+.market-primary:hover { background: #315843; border-color: #315843; }
 .market-secondary { color: var(--ink); background: transparent; border: 1px solid currentColor; }
-.market-secondary:hover { background: #f5e1ca; }
+.market-secondary:hover { background: #e9ece0; }
 .market-hero {
-  background: #f4e3ce;
+  width: min(100% - 1.5rem, 91rem);
+  margin: .75rem auto 0;
   overflow: hidden;
+  border-radius: clamp(1rem, 2.3vw, 2rem);
+  color: #fffdf4;
+  background:
+    linear-gradient(180deg, rgb(11 21 14 / 74%), rgb(11 21 14 / 52%) 45%, #0d1b14 100%),
+    #172d1e url("/food/kitchen-hero.webp") center 46% / cover no-repeat;
 }
 .market-hero-inner {
   display: grid;
-  align-items: center;
-  gap: 1.5rem;
-  padding-top: clamp(2.4rem, 6vw, 5rem);
+  justify-items: center;
+  gap: 1.35rem;
+  padding-block: clamp(2.2rem, 5vw, 4.3rem) 1.35rem;
+  text-align: center;
 }
-.market-hero-text {
-  position: relative;
-  z-index: 1;
+.market-hero h1, .market-home h2, .market-home h3 {
+  font-family: Inter, system-ui, sans-serif;
 }
 .market-hero h1 {
-  font-size: clamp(3.15rem, 10vw, 7.1rem);
-  font-weight: 850;
-  letter-spacing: -.055em;
-  word-spacing: .045em;
-  line-height: .9;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: clamp(1.95rem, 7.1vw, 6.5rem);
+  font-weight: 750;
+  letter-spacing: -.066em;
+  line-height: .98;
+  text-transform: uppercase;
 }
-.market-hero h1 em {
-  font-weight: 800;
-  color: var(--rust);
+.market-hero h1 span { color: #ffcf9a; }
+.market-hero-panel {
+  z-index: 1;
+  width: min(100%, 20rem);
+  padding: 1rem;
+  border: 1px solid rgb(255 253 244 / 25%);
+  border-radius: 1.125rem;
+  color: #fffdf4;
+  background: rgb(13 27 20 / 86%);
 }
-.market-hero-copy {
-  max-width: 36ch;
-  margin: 1.4rem 0 1.6rem;
-  font-size: clamp(1rem, 2vw, 1.19rem);
-  color: var(--ink-soft);
-  line-height: 1.55;
+.market-hero-panel p {
+  margin: 0 0 .85rem;
+  font-size: .96rem;
+  line-height: 1.5;
 }
-.market-actions .market-button { min-height: 50px; padding-inline: 1.3rem; }
+.market-hero-panel .market-button { width: 100%; }
+.market-hero-panel .market-primary {
+  background: #ffcf9a;
+  border-color: #ffcf9a;
+  color: #251811;
+}
+.market-hero-panel .market-primary:hover { background: #ffdfbc; }
+.market-hero-panel .market-secondary { color: #fffdf4; }
+.market-hero-panel .market-secondary:hover { background: #294438; }
+.app-root .market-hero :focus-visible { outline-color: var(--turmeric); }
 .market-hero-photo {
-  display: grid;
   position: relative;
   isolation: isolate;
-  align-self: end;
-  justify-items: center;
+  width: min(100%, 20rem);
   margin: 0;
 }
 .market-hero-photo::before {
   content: "";
   position: absolute;
-  inset: 9% 6% 0;
+  inset: 1% 10% 0;
   z-index: -1;
-  border: 1px solid #e7c6a5;
-  border-bottom: 0;
-  border-radius: 52% 52% 0 0 / 51% 51% 0 0;
-  background: repeating-radial-gradient(ellipse at 50% 100%, #efcfad 0 40px, #efd5b8 41px 72px);
+  border-radius: 999px 999px 2rem 2rem;
+  background: linear-gradient(153deg, #adc48a, #365945 81%);
 }
 .market-hero-photo img {
+  display: block;
   width: 100%;
   height: auto;
-  max-width: 39rem;
-  display: block;
+  mask-image: linear-gradient(180deg, #000 86%, transparent 100%);
 }
 .market-cook-meta svg, .market-cook-facts svg { flex-shrink: 0; }
-.market-band.market-how {
-  --how-red: #af2015;
-  position: relative;
-  border: 0;
-  background: var(--how-red);
-  color: #fff4e6;
+.market-how .market-section-title {
+  max-width: 35rem;
+  margin: 0 auto clamp(1.5rem, 4vw, 3rem);
+  text-align: center;
 }
-.market-how::before {
-  content: "";
-  position: absolute;
-  inset: -10px 0 auto;
-  height: 11px;
-  background: radial-gradient(ellipse 22px 11px at 50% 100%, var(--how-red) 97%, transparent) 0 0 / 44px 11px repeat-x;
-}
+.market-how .market-grid { gap: 0; }
 .market-how .market-info-card {
-  background: #fff1e1;
-  color: var(--ink);
+  background: transparent;
   border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
 }
-.market-how .market-icon { background: #f8dcc0; }
+.market-how .market-icon { color: #315843; background: #e4ecdb; }
 .market-section { padding-block: clamp(2.6rem, 6vw, 5.1rem); }
-.market-band { background: #f5e3cf; border-block: 1px solid var(--line); }
+.market-band { background: #eeefe6; border-block: 1px solid var(--line); }
 .market-section-title { margin: 0 0 1.5rem; }
 .market-section-title h2, .market-earn h2 { font-size: clamp(2.25rem, 5vw, 3.85rem); font-weight: 800; letter-spacing: -.055em; line-height: 1; }
 .market-section-title p, .market-info-card p { color: var(--ink-soft); }
@@ -191,11 +203,13 @@ body { margin: 0; }
 .market-cook-facts { margin: .85rem 0; color: var(--rust-dark); font-size: .875rem; font-weight: 600; }
 .market-verified { color: var(--curry); background: #e6efe5; border-radius: 99px; padding: .25rem .5rem; font-size: .8125rem; font-weight: 700; }
 .market-listing-status { background: var(--card); border: 1px dashed #bda388; padding: 1rem 1.2rem; border-radius: var(--market-radius); color: var(--ink-soft); }
-.market-safety { background: #f7e6d5; }
+.market-safety { background: #eef1e7; }
 .market-safety .market-icon { color: var(--curry); background: #e2eddf; }
-.market-earn { background: #5a1d16; color: #fff8ec; border-radius: var(--market-radius); overflow: hidden; box-shadow: var(--market-shadow); }
+.market-earn { background: #1d3829; color: #fff8ec; border-radius: var(--market-radius); overflow: hidden; box-shadow: var(--market-shadow); }
 .market-earn img { height: 100%; min-height: 13rem; max-height: 24rem; width: 100%; object-fit: cover; display: block; }
 .market-earn-copy { padding: clamp(1.4rem, 5vw, 3.3rem); }
+.market-earn .market-primary { background: #ffcf9a; border-color: #ffcf9a; color: #251811; }
+.market-earn .market-primary:hover { background: #ffdfbc; }
 .market-earn-copy > svg { color: var(--turmeric); margin-bottom: .55rem; }
 .market-earn p { line-height: 1.7; max-width: 42ch; margin-bottom: 1.15rem; }
 .market-story blockquote { margin: 0 0 .85rem; line-height: 1.55; font: 600 1.14rem/1.55 Fraunces, Georgia, serif; }
@@ -208,7 +222,7 @@ body { margin: 0; }
 .market-faq summary svg { flex: 0 0 auto; color: var(--rust-dark); transition: transform .18s; }
 .market-faq details[open] summary svg { transform: rotate(45deg); }
 .market-faq details p { color: var(--ink-soft); padding: 0 1rem .95rem; margin: 0; }
-.market-footer { background: #2a1510; color: #fff8ec; padding: 2.5rem 0 3.8rem; }
+.market-footer { background: #16251c; color: #fff8ec; padding: 2.5rem 0 3.8rem; }
 .market-footer .market-brand { width: 8rem; }
 .market-footer-grid > div:first-child p { margin-top: .9rem; max-width: 30ch; color: #e7d1bd; }
 .market-footer h2 { font-size: 1.12rem; margin-bottom: .45rem; }
@@ -222,21 +236,27 @@ body { margin: 0; }
   .market-nav, .market-nav.is-open { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem .4rem; position: static; background: transparent; padding: .4rem 0; box-shadow: none; border: 0; overflow: visible; }
   .market-nav .market-button { margin-left: .25rem; }
 }
+@media (min-width: 48rem) {
+  .market-how .market-info-card { border-bottom: 0; }
+  .market-how .market-info-card + .market-info-card { border-left: 1px solid var(--line); }
+}
 @media (min-width: 56rem) {
   .market-hero-inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0;
-    min-height: clamp(31rem, 47vw, 42rem);
-    padding-top: 1rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-areas: "title title title" "find photo cook";
+    align-items: end;
+    gap: 0 clamp(1.25rem, 3vw, 3.5rem);
+    padding-bottom: 0;
   }
-  .market-hero-text { padding-block: 2rem 4rem; }
-  .market-hero h1 { font-size: clamp(4.2rem, 7.15vw, 6.75rem); }
-}
-@media (max-width: 55.99rem) {
-  .market-hero-photo { width: min(100%, 28rem); margin-inline: auto; }
-}
-@media (max-width: 25rem) {
-  .market-actions > .market-button { width: 100%; }
+  .market-hero h1 { grid-area: title; }
+  .market-hero-panel { margin-bottom: clamp(2.25rem, 5vw, 5rem); text-align: left; }
+  .market-hero-find { grid-area: find; justify-self: end; }
+  .market-hero-photo {
+    grid-area: photo;
+    width: min(100%, 27rem);
+    margin-top: .75rem;
+  }
+  .market-hero-cook { grid-area: cook; justify-self: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .market-revealed { animation: market-enter .45s ease-out both; }
