@@ -41,3 +41,19 @@ To stop either one, click into its Terminal and press `Ctrl + C`.
 
 Any time you (or I) edit `src/App.jsx`, just save the file — the
 site in your browser updates automatically, no restart needed.
+
+## Email one-time codes
+
+Before deploying the passwordless flow, open **Authentication → Email Templates**
+in the Supabase project. Update **Magic Link** and **Confirm signup** so the
+email body displays `{{ .Token }}`. For example, use
+`<p>Your Ghar Ka Khana code is <strong>{{ .Token }}</strong>.</p>`.
+The login form verifies that code on the site. Supabase sends the Confirm
+signup template for addresses that still need confirmation.
+
+For delivery to customers and cooks, configure a custom SMTP sender in
+Supabase Auth. Supabase's default sender only delivers to project team
+addresses. After configuring email delivery, verify signup and returning-user
+login with an inbox you control.
+
+[Supabase email OTP setup](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Custom SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)

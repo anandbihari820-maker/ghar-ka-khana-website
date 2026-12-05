@@ -1338,93 +1338,183 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
 
 /* ---------------------------- Auth ---------------------------- */
 
-// After someone signs up, they have a Supabase Auth account but not yet
-// a row in our own `profiles` table. This creates it the first time we
-// see them signed in, using the name/role they entered at signup.
 async function ensureProfile(user) {
-  const { data: existing } = await supabase
+  const profileQuery = () => supabase
     .from("profiles")
-    .select("id")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (existing) return;
+    .select("role, latitude, longitude")
+    .eq("id", user.id);
+  const { data: existing, error: readError } = await profileQuery().maybeSingle();
+  if (readError) throw readError;
 
-  const fullName = user.user_metadata?.full_name || "New user";
-  const role = user.user_metadata?.role === "cook" ? "cook" : "customer";
-
-  await supabase.from("profiles").insert([{ id: user.id, role, full_name: fullName }]);
-
-  if (role === "cook") {
-    await supabase.from("cook_profiles").insert([
+  let profile = existing;
+  if (!profile) {
+    const { error } = await supabase.from("profiles").upsert(
       {
         id: user.id,
-        bio: "",
-        cuisine: "",
-        veg_type: "veg",
-        meals: [],
-        capacity_total: 0,
-        capacity_used: 0,
-        accepting_customers: false,
+        role: user.user_metadata?.role === "cook" ? "cook" : "customer",
+        full_name: user.user_metadata?.full_name || "New user",
       },
-    ]);
+      { onConflict: "id", ignoreDuplicates: true }
+    );
+    if (error) throw error;
+
+    const { data, error: profileError } = await profileQuery().single();
+    if (profileError) throw profileError;
+    profile = data;
+  }
+
+  if (profile.role === "cook") {
+    const { data: cookProfile, error } = await supabase
+      .from("cook_profiles")
+      .select("id")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (error) throw error;
+
+    if (!cookProfile) {
+      const { error: createError } = await supabase.from("cook_profiles").upsert(
+        {
+          id: user.id,
+          bio: "",
+          cuisine: "",
+          veg_type: "veg",
+          meals: [],
+          capacity_total: 0,
+          capacity_used: 0,
+          accepting_customers: false,
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      );
+      if (createError) throw createError;
+    }
+  }
+
+  return profile;
+}
+
+function otpErrorMessage(error, fallback) {
+  switch (error.code) {
+    case "otp_expired":
+      return "That code is incorrect or expired. Check the latest email or request a new code.";
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "Too many attempts. Wait a little and try again.";
+    case "otp_disabled":
+    case "user_not_found":
+      return "Check your email address or choose Sign up if you’re new.";
+    case "email_address_not_authorized":
+      return "We can’t send a code to this address right now. Contact support if this keeps happening.";
+    default:
+      return fallback;
   }
 }
 
 function AuthPage({ onDone }) {
-  const [mode, setMode] = useState("login"); // login | signup
+  const [mode, setMode] = useState("login");
   const [role, setRole] = useState("customer");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [checkEmail, setCheckEmail] = useState(false);
+  const [status, setStatus] = useState("");
+  const [pending, setPending] = useState(null);
+  const isSignup = mode === "signup";
 
-  const submit = async (e) => {
-    e.preventDefault();
+  async function sendCode(address) {
     setError("");
-    setBusy(true);
+    setStatus("");
+    setPending("send");
     try {
-      if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { data: { full_name: fullName, role } },
-        });
-        if (error) throw error;
-        if (data.session) {
-          await ensureProfile(data.user);
-          onDone();
-        } else {
-          // Email confirmation is on for this project — they'll get a
-          // link before they can log in.
-          setCheckEmail(true);
-        }
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        await ensureProfile(data.user);
-        onDone();
-      }
-    } catch (err) {
-      setError(err.message || "Something went wrong.");
+      const { error } = await supabase.auth.signInWithOtp({
+        email: address,
+        options: {
+          shouldCreateUser: isSignup,
+          data: isSignup ? { full_name: fullName.trim(), role } : undefined,
+        },
+      });
+      if (error) throw error;
+      setSentTo(address);
+      setCode("");
+      if (sentTo) setStatus("A new code was sent. Use the latest email.");
+    } catch (error) {
+      setError(otpErrorMessage(error, "Couldn’t send a code. Try again in a moment."));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
-  };
+  }
 
-  if (checkEmail) {
+  async function verifyCode(event) {
+    event.preventDefault();
+    setError("");
+    setStatus("");
+    setPending("verify");
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: sentTo,
+        token: code,
+        type: "email",
+      });
+      if (error) throw error;
+      if (!data.session) throw new Error("Verification did not return a session.");
+      onDone();
+    } catch (error) {
+      setError(otpErrorMessage(error, "Couldn’t verify the code. Try again in a moment."));
+    } finally {
+      setPending(null);
+    }
+  }
+
+  if (sentTo) {
     return (
       <div className="page center-page">
-        <div className="sent-card">
-          <span className="sent-check">✓</span>
-          <h2>Check your email</h2>
-          <p className="muted">
-            We've sent a confirmation link to {email}. Click it, then come back and log in.
+        <div className="auth-card">
+          <h1>Check your email</h1>
+          <p className="muted auth-email-hint">
+            Enter the one-time code sent to <strong>{sentTo}</strong>. Check your spam folder if it hasn’t arrived.
           </p>
-          <button className="btn btn-rust" onClick={() => setMode("login")}>
-            Back to log in
-          </button>
+          <form onSubmit={verifyCode}>
+            <div className="form-block">
+              <label htmlFor="auth-code">Email code</label>
+              <input
+                id="auth-code"
+                className="text-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6,10}"
+                title="Enter the numeric code from your email"
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))}
+                disabled={!!pending}
+                required
+                autoFocus
+              />
+            </div>
+            {error && <p className="auth-error" role="alert">{error}</p>}
+            {status && <p className="muted small" role="status">{status}</p>}
+            <button className="btn btn-rust btn-block" disabled={!!pending}>
+              {pending === "verify" ? "Verifying…" : "Verify and continue"}
+            </button>
+          </form>
+          <div className="auth-code-actions">
+            <button type="button" className="btn-sm btn-ghost" disabled={!!pending} onClick={() => sendCode(sentTo)}>
+              {pending === "send" ? "Sending…" : "Resend code"}
+            </button>
+            <button
+              type="button"
+              className="btn-sm btn-ghost"
+              disabled={!!pending}
+              onClick={() => {
+                setSentTo("");
+                setCode("");
+                setError("");
+                setStatus("");
+              }}
+            >
+              Change email
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -1436,24 +1526,41 @@ function AuthPage({ onDone }) {
         <div className="pill-set" style={{ marginBottom: 20 }}>
           <button
             className={"pill" + (mode === "login" ? " pill-active" : "")}
-            onClick={() => setMode("login")}
+            onClick={() => {
+              setMode("login");
+              setError("");
+            }}
             type="button"
+            disabled={!!pending}
+            aria-pressed={!isSignup}
           >
             Log in
           </button>
           <button
-            className={"pill" + (mode === "signup" ? " pill-active" : "")}
-            onClick={() => setMode("signup")}
+            className={"pill" + (isSignup ? " pill-active" : "")}
+            onClick={() => {
+              setMode("signup");
+              setError("");
+            }}
             type="button"
+            disabled={!!pending}
+            aria-pressed={isSignup}
           >
             Sign up
           </button>
         </div>
 
-        <h1>{mode === "login" ? "Welcome back" : "Create your account"}</h1>
+        <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
 
-        <form onSubmit={submit}>
-          {mode === "signup" && (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (isSignup && !fullName.trim()) {
+            setError("Enter your full name.");
+            return;
+          }
+          sendCode(email.trim());
+        }}>
+          {isSignup && (
             <>
               <div className="form-block">
                 <label>I am...</label>
@@ -1462,6 +1569,8 @@ function AuthPage({ onDone }) {
                     type="button"
                     className={"pill" + (role === "customer" ? " pill-active" : "")}
                     onClick={() => setRole("customer")}
+                    disabled={!!pending}
+                    aria-pressed={role === "customer"}
                   >
                     Looking for food
                   </button>
@@ -1469,46 +1578,43 @@ function AuthPage({ onDone }) {
                     type="button"
                     className={"pill" + (role === "cook" ? " pill-active" : "")}
                     onClick={() => setRole("cook")}
+                    disabled={!!pending}
+                    aria-pressed={role === "cook"}
                   >
                     A home cook
                   </button>
                 </div>
               </div>
               <div className="form-block">
-                <label>Full name</label>
+                <label htmlFor="auth-name">Full name</label>
                 <input
+                  id="auth-name"
                   className="text-input"
+                  autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
+                  disabled={!!pending}
                   required
                 />
               </div>
             </>
           )}
           <div className="form-block">
-            <label>Email</label>
+            <label htmlFor="auth-email">Email</label>
             <input
+              id="auth-email"
               className="text-input"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={!!pending}
               required
             />
           </div>
-          <div className="form-block">
-            <label>Password</label>
-            <input
-              className="text-input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-            />
-          </div>
-          {error && <p className="auth-error">{error}</p>}
-          <button className="btn btn-rust btn-block" disabled={busy}>
-            {busy ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="btn btn-rust btn-block" disabled={!!pending}>
+            {pending === "send" ? "Sending…" : "Send email code"}
           </button>
         </form>
       </div>
@@ -1686,9 +1792,11 @@ export default function App() {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [role, setRole] = useState(null); // "customer" | "cook" | null (guest)
   const [myCoords, setMyCoords] = useState(null);
+  const [profileError, setProfileError] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
+  const user = session?.user;
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
     });
@@ -1696,25 +1804,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user?.id) {
+    setProfileError(false);
+    if (!user) {
       setRole(null);
       setMyCoords(null);
       return;
     }
-    supabase
-      .from("profiles")
-      .select("role, latitude, longitude")
-      .eq("id", session.user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        setRole(data?.role || null);
-        if (data?.latitude != null && data?.longitude != null) {
-          setMyCoords({ lat: data.latitude, lng: data.longitude });
-        } else {
-          setMyCoords(null);
-        }
+    let active = true;
+    ensureProfile(user)
+      .then(({ role, latitude, longitude }) => {
+        if (!active) return;
+        setRole(role);
+        setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
+      })
+      .catch(() => {
+        if (active) setProfileError(true);
       });
-  }, [session]);
+    return () => {
+      active = false;
+    };
+  }, [user, profileAttempt]);
 
   const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
 
@@ -1752,7 +1861,17 @@ export default function App() {
         onHow={() => goToSection("how-it-works")} />
 
       <main>
-        {view === "auth" && <AuthPage onDone={() => setView("landing")} />}
+        {user && profileError && (
+          <div className="page">
+            <p className="auth-error" role="alert">We couldn’t load your account profile. Please try again.</p>
+            <button className="btn-sm btn-ghost" onClick={() => setProfileAttempt((attempt) => attempt + 1)}>
+              Retry profile setup
+            </button>
+          </div>
+        )}
+        {view === "auth" && (
+          <AuthPage onDone={() => setView((current) => current === "auth" ? "landing" : current)} />
+        )}
         {view === "landing" && (
           <MarketplaceHome
             apiBase={API_BASE}
@@ -1958,6 +2077,8 @@ button{font-family:inherit; cursor:pointer;}
 .form-block textarea{width:100%; border:1.5px solid var(--line); border-radius:12px; padding:12px; font-family:inherit; font-size:14px; background:var(--card); resize:vertical;}
 .sent-card{text-align:center; max-width:420px;}
 .auth-card{background:var(--card); border:1px solid var(--line); border-radius:20px; padding:32px; max-width:420px; width:100%;}
+.auth-email-hint{margin:0 0 18px; overflow-wrap:anywhere;}
+.auth-code-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;}
 .text-input{width:100%; border:1.5px solid var(--line); border-radius:12px; padding:11px 14px; font-family:inherit; font-size:14px; background:var(--bg);}
 .text-input:disabled{color:var(--ink-soft); background:var(--line);}
 .auth-error{color:var(--rust); font-size:13px; margin:-6px 0 14px;}
