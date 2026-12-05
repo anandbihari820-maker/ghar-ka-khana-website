@@ -904,7 +904,7 @@ function profileErrorReference(error) {
   return /^[A-Z0-9]{4,12}$/.test(error?.code ?? "") ? error.code : "connection";
 }
 
-function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat }) {
+function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
   const [loading, setLoading] = useState(true);
   const [listingError, setListingError] = useState("");
   const [listingAttempt, setListingAttempt] = useState(0);
@@ -1066,20 +1066,6 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
         : prev.map((r) => (r.id === requestId ? { ...r, status } : r))
     );
   };
-
-  if (!session) {
-    return (
-      <div className="page center-page">
-        <div className="sent-card">
-          <h2>Log in to manage your cooking</h2>
-          <p className="muted">Create a home-cook account to set your capacity and see requests.</p>
-          <button className="btn btn-rust" onClick={onNeedLogin}>
-            Log in / Sign up
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   if (role === "customer") {
     return (
@@ -1458,7 +1444,7 @@ function otpErrorMessage(error, fallback) {
   }
 }
 
-function AuthPage({ entryRole, googleReturnError }) {
+function AuthPage({ entryRole, googleReturnError, onBack }) {
   const [mode, setMode] = useState(entryRole === "cook" ? "signup" : "login");
   const [method, setMethod] = useState("code");
   const [role, setRole] = useState(entryRole);
@@ -1659,6 +1645,7 @@ function AuthPage({ entryRole, googleReturnError }) {
   return (
     <div className="page center-page">
       <div className="auth-card">
+        <button type="button" className="back-link" onClick={onBack}>← Back to home</button>
         <div className="pill-set" style={{ marginBottom: 20 }}>
           <button
             className={"pill" + (mode === "login" ? " pill-active" : "")}
@@ -2049,6 +2036,7 @@ export default function App() {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
+      if (event === "SIGNED_OUT") setView("landing");
       if (event === "INITIAL_SESSION" && !newSession) {
         const intent = getGoogleIntent();
         if (intent) {
@@ -2080,7 +2068,7 @@ export default function App() {
         setView((current) => {
           if (current !== "auth" && !(current === "landing" && googleIntent)) return current;
           const cookEntry = googleIntent === "cook" || (!googleIntent && authEntryRole === "cook");
-          return role === "cook" || cookEntry ? "cook" : "landing";
+          return role === "cook" || cookEntry ? "cook" : "discover";
         });
       })
       .catch((error) => {
@@ -2101,13 +2089,13 @@ export default function App() {
   function navigate(next) {
     setGoogleReturnError(false);
     setAccountDeleted(false);
-    setView(next);
+    if (!user && (next === "discover" || next === "cook")) {
+      setAuthEntryRole(next === "cook" ? "cook" : "customer");
+      setView("auth");
+    } else {
+      setView(next);
+    }
     window.scrollTo({ top: 0, behavior: "instant" });
-  }
-
-  function openAuth(entryRole = "customer") {
-    setAuthEntryRole(entryRole);
-    navigate("auth");
   }
 
   async function becomeCook() {
@@ -2129,13 +2117,13 @@ export default function App() {
     });
   }
 
-  const auth = session === undefined ? null : session ? {
+  const auth = session ? {
     label: "Log out",
     action: () => {
       supabase.auth.signOut();
       navigate("landing");
     },
-  } : { label: "Log in", action: () => openAuth() };
+  } : null;
 
   return (
     <div className="app-root">
@@ -2155,18 +2143,22 @@ export default function App() {
             </button>
           </div>
         )}
-        {view === "auth" && !user && <AuthPage entryRole={authEntryRole} googleReturnError={googleReturnError} />}
-        {view === "auth" && user && !profileError && <p className="page" role="status">Loading your profile…</p>}
+        {view === "auth" && session === null && (
+          <AuthPage key={authEntryRole} entryRole={authEntryRole} googleReturnError={googleReturnError} onBack={() => navigate("landing")} />
+        )}
+        {view === "auth" && session !== null && !profileError && (
+          <p className="page" role="status">{user ? "Loading your profile…" : "Checking your session…"}</p>
+        )}
         {view === "landing" && (
           <MarketplaceHome
             apiBase={API_BASE}
             mapCook={mapApiCook}
             goDiscover={() => navigate("discover")}
             goCook={() => navigate("cook")}
-            onOpenCook={(c) => {
+            onOpenCook={user ? (c) => {
               setActiveCook(c);
               navigate("profile");
-            }}
+            } : undefined}
           />
         )}
         {view === "discover" && role === "cook" && (
@@ -2183,7 +2175,7 @@ export default function App() {
             </div>
           </div>
         )}
-        {view === "discover" && role !== "cook" && (
+        {view === "discover" && role === "customer" && (
           <Discover
             myCoords={myCoords}
             onOpenCook={(c) => {
@@ -2196,7 +2188,7 @@ export default function App() {
           <Profile
             cook={activeCook}
             onBack={() => setView("discover")}
-            onConnect={() => (session ? setView("connect") : openAuth())}
+            onConnect={() => navigate(session ? "connect" : "discover")}
           />
         )}
         {view === "connect" && activeCook && (
@@ -2238,12 +2230,11 @@ export default function App() {
             }}
           />
         )}
-        {view === "cook" && !(user && !role && profileError) && (
+        {view === "cook" && user && !(!role && profileError) && (
           <CookSide
             session={session}
             role={role}
             onBack={() => setView("landing")}
-            onNeedLogin={() => openAuth("cook")}
             onBecomeCook={becomeCook}
             onOpenChat={(id) => {
               setActiveRequestId(id);

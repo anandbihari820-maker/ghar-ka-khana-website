@@ -32,7 +32,7 @@ const scenarios = [
 ];
 
 const questions = [
-  ["How do I get started?", "Open Find a cook, choose a profile and select Request to Connect. Sign in to send your request."],
+  ["How do I get started?", "Select Find a cook and log in or sign up. Then choose a cook’s profile and select Request to Connect."],
   ["Does Ghar Ka Khana deliver meals?", "Ghar Ka Khana introduces you to cooks nearby. Ask the cook about pickup and any delivery options they offer."],
   ["How much do meals cost?", "Cooks set their own prices. Check the price shown on their profile and agree on what it covers before committing."],
   ["Can I ask about allergies or dietary needs?", "Yes. Discuss ingredients, preparation and dietary needs with the cook before making an arrangement."],
@@ -175,7 +175,9 @@ function FeaturedCooks({ apiBase, mapCook, onOpenCook }) {
                   cook.price > 0 ? `₹${Number(cook.price).toLocaleString("en-IN")} / month` : "Ask for pricing"}</span>
                 <span><Star size={16} aria-hidden="true" /> {cook.rating == null ? "No reviews yet" : `${cook.rating.toFixed(1)} (${cook.reviews})`}</span>
               </div>
-              <button className="market-button market-secondary" onClick={() => onOpenCook(cook)}>View cook profile</button>
+              {onOpenCook && (
+                <button className="market-button market-secondary" onClick={() => onOpenCook(cook)}>View cook profile</button>
+              )}
             </div>
           </article>
         );
