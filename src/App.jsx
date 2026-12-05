@@ -900,15 +900,23 @@ function MyRequests({ customerId, onOpenChat }) {
 }
 
 /* ---------------------------- Cook onboarding / dashboard ---------------------------- */
+function profileErrorReference(error) {
+  return /^[A-Z0-9]{4,12}$/.test(error?.code ?? "") ? error.code : "connection";
+}
+
 function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat }) {
   const [loading, setLoading] = useState(true);
+  const [listingError, setListingError] = useState("");
+  const [listingAttempt, setListingAttempt] = useState(0);
+  const [hasListing, setHasListing] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [settingUpCook, setSettingUpCook] = useState(false);
   const [cookSetupError, setCookSetupError] = useState("");
   const [requests, setRequests] = useState([]);
 
-  const [live, setLive] = useState(true);
+  const [live, setLive] = useState(false);
   const [capacityTotal, setCapacityTotal] = useState(4);
   const [capacityUsed, setCapacityUsed] = useState(0);
   const [cuisine, setCuisine] = useState("");
@@ -934,14 +942,17 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
   useEffect(() => {
     if (!userId || role !== "cook") return;
     setLoading(true);
+    setListingError("");
     let cancelled = false;
     (async () => {
-      const { data: cp } = await supabase
+      const { data: cp, error } = await supabase
         .from("cook_profiles")
         .select("*")
         .eq("id", userId)
         .maybeSingle();
       if (cancelled) return;
+      if (error) throw error;
+      setHasListing(Boolean(cp));
       if (cp) {
         setLive(!!cp.accepting_customers);
         setCapacityTotal(cp.capacity_total ?? 4);
@@ -975,11 +986,16 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
         .then((r) => (r.ok ? r.json() : []))
         .then((rows) => !cancelled && setRequests(rows))
         .catch(() => {});
-    })();
+    })().catch((error) => {
+      if (!cancelled) {
+        setListingError(profileErrorReference(error));
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [userId, role]);
+  }, [userId, role, listingAttempt]);
 
   const toggleMeal = (m) => {
     setMeals((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
@@ -1005,12 +1021,12 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
   const save = async () => {
     setSaving(true);
     setSaved(false);
-    await supabase
-      .from("cook_profiles")
-      .update({
+    setSaveError("");
+    try {
+      const listing = {
         accepting_customers: live,
         capacity_total: capacityTotal,
-        capacity_used: capacityUsed,
+        capacity_used: Math.min(capacityUsed, capacityTotal),
         cuisine,
         bio,
         veg_type: vegType,
@@ -1018,11 +1034,23 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
         price_per_month: price,
         pickup_available: pickup,
         delivery_available: delivery,
-      })
-      .eq("id", userId);
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+      };
+      const table = supabase.from("cook_profiles");
+      const request = hasListing
+        ? table.update(listing).eq("id", userId)
+        : table.insert({ id: userId, ...listing });
+      const { error } = await request.select("id").single();
+      if (error) throw error;
+      setHasListing(true);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      setSaveError(error?.code === "23505"
+        ? "A cook listing already exists. Reload the page to open it."
+        : `We couldn’t save your listing. Try again. Reference: listing-${profileErrorReference(error)}.`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const respond = async (requestId, status) => {
@@ -1091,6 +1119,20 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
     );
   }
 
+  if (listingError) {
+    return (
+      <div className="page center-page">
+        <div className="sent-card">
+          <h2>Cook listing unavailable</h2>
+          <p role="alert">We couldn’t load your cook listing. Reference: listing-{listingError}.</p>
+          <button className="btn btn-rust" onClick={() => setListingAttempt((attempt) => attempt + 1)}>
+            Retry cook listing
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <button className="back-link" onClick={onBack}>
@@ -1103,6 +1145,7 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
       </p>
 
       <div className="cook-onboard-card">
+        {!hasListing && <p className="muted">Add your meal details and save to create your cook listing.</p>}
         <div className="live-row">
           <div>
             <h3>Accepting new customers</h3>
@@ -1221,8 +1264,9 @@ function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat
           </div>
         </div>
 
+        {saveError && <p className="auth-error" role="alert">{saveError}</p>}
         <button className="btn btn-rust btn-block" onClick={save} disabled={saving}>
-          {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
+          {saving ? "Saving…" : saved ? "Saved ✓" : hasListing ? "Save changes" : "Create cook listing"}
         </button>
       </div>
 
@@ -1379,53 +1423,22 @@ async function ensureProfile(user, googleIntent) {
     .eq("id", user.id);
   const { data: existing, error: readError } = await profileQuery().maybeSingle();
   if (readError) throw readError;
+  if (existing) return existing;
 
-  let profile = existing;
-  if (!profile) {
-    const googleCookSignup = googleIntent === "cook";
-    const preferredRole = user.user_metadata?.role ?? (googleCookSignup ? "cook" : "customer");
-    const { error } = await supabase.from("profiles").upsert(
-      {
-        id: user.id,
-        role: preferredRole === "cook" ? "cook" : "customer",
-        full_name: user.user_metadata?.full_name || user.user_metadata?.name || "New user",
-      },
-      { onConflict: "id", ignoreDuplicates: true }
-    );
-    if (error) throw error;
+  const preferredRole = user.user_metadata?.role ?? (googleIntent === "cook" ? "cook" : "customer");
+  const { error } = await supabase.from("profiles").upsert(
+    {
+      id: user.id,
+      role: preferredRole === "cook" ? "cook" : "customer",
+      full_name: user.user_metadata?.full_name || user.user_metadata?.name || "New user",
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+  if (error) throw error;
 
-    const { data, error: profileError } = await profileQuery().single();
-    if (profileError) throw profileError;
-    profile = data;
-  }
-
-  if (profile.role === "cook") {
-    const { data: cookProfile, error } = await supabase
-      .from("cook_profiles")
-      .select("id")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (error) throw error;
-
-    if (!cookProfile) {
-      const { error: createError } = await supabase.from("cook_profiles").upsert(
-        {
-          id: user.id,
-          bio: "",
-          cuisine: "",
-          veg_type: "veg",
-          meals: [],
-          capacity_total: 0,
-          capacity_used: 0,
-          accepting_customers: false,
-        },
-        { onConflict: "id", ignoreDuplicates: true }
-      );
-      if (createError) throw createError;
-    }
-  }
-
-  return profile;
+  const { data, error: profileError } = await profileQuery().single();
+  if (profileError) throw profileError;
+  return data;
 }
 
 function otpErrorMessage(error, fallback) {
@@ -2030,7 +2043,7 @@ export default function App() {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [role, setRole] = useState(null); // "customer" | "cook" | null (guest)
   const [myCoords, setMyCoords] = useState(null);
-  const [profileError, setProfileError] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
@@ -2052,7 +2065,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setProfileError(false);
+    setProfileError("");
     if (!user) {
       setRole(null);
       setMyCoords(null);
@@ -2072,8 +2085,8 @@ export default function App() {
           return role === "cook" || cookEntry ? "cook" : "landing";
         });
       })
-      .catch(() => {
-        if (active) setProfileError(true);
+      .catch((error) => {
+        if (active) setProfileError(profileErrorReference(error));
       });
     return () => {
       active = false;
@@ -2136,7 +2149,9 @@ export default function App() {
         {accountDeleted && <p className="page" role="status">Your Ghar Ka Khana account was deleted.</p>}
         {user && profileError && (
           <div className="page">
-            <p className="auth-error" role="alert">We couldn’t load your account profile. Please try again.</p>
+            <p className="auth-error" role="alert">
+              We couldn’t load your account profile. Please try again. Reference: profile-{profileError}.
+            </p>
             <button className="btn-sm btn-ghost" onClick={() => setProfileAttempt((attempt) => attempt + 1)}>
               Retry profile setup
             </button>
@@ -2225,7 +2240,7 @@ export default function App() {
             }}
           />
         )}
-        {view === "cook" && (
+        {view === "cook" && !(user && !role && profileError) && (
           <CookSide
             session={session}
             role={role}
@@ -2246,7 +2261,7 @@ export default function App() {
       {session && (
         <nav className="mobile-nav">
           <button className={view === "landing" ? "active" : ""} onClick={() => setView("landing")}><span>Home</span></button>
-          {role !== "cook" && (
+          {role === "customer" && (
             <button className={view === "discover" ? "active" : ""} onClick={() => setView("discover")}><span>Discover</span></button>
           )}
           {role === "cook" && (
