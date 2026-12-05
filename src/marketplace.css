@@ -236,7 +236,7 @@ body { margin: 0; }
 .market-about h1 { font-size: clamp(2.75rem, 7vw, 5rem); font-weight: 800; margin-bottom: 1rem; }
 .market-about-intro p { color: var(--ink-soft); max-width: 54ch; line-height: 1.7; }
 .market-about-intro p:first-of-type { color: var(--ink); font-size: clamp(1.15rem, 2vw, 1.4rem); }
-.market-about-intro img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--market-radius); }
+.market-about-intro img { display: block; width: 100%; height: auto; border-radius: var(--market-radius); }
 .market-about-details { margin-block: clamp(1.5rem, 4vw, 3rem); }
 .market-about-details h2 { font-size: clamp(1.4rem, 3vw, 1.85rem); }
 @media (min-width: 768px) {
