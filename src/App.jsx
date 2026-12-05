@@ -1758,7 +1758,7 @@ function AuthPage({ onDone, googleReturnError }) {
 }
 
 /* ---------------------------- Edit profile ---------------------------- */
-function EditProfile({ session, onBack, onLocationSaved }) {
+function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -1769,6 +1769,10 @@ function EditProfile({ session, onBack, onLocationSaved }) {
   const [coords, setCoords] = useState(null); // {lat, lng} once known
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const userId = session?.user?.id;
 
@@ -1831,6 +1835,30 @@ function EditProfile({ session, onBack, onLocationSaved }) {
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const deleteAccount = async (event) => {
+    event.preventDefault();
+    if (deleteText.trim() !== "DELETE" || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+      const { data, error } = await supabase.rpc("delete_my_account", { confirmation: "DELETE" });
+      if (error || data !== true) {
+        setDeleteError(error?.code === "PT401"
+          ? "Your session expired. Sign in again before deleting your account."
+          : "We couldn’t delete your account. Try again or contact support.");
+        return;
+      }
+
+      await supabase.auth.signOut({ scope: "local" });
+      onAccountDeleted();
+    } catch {
+      setDeleteError("We couldn’t confirm the result. If the error persists, contact support.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (!session) {
@@ -1897,7 +1925,7 @@ function EditProfile({ session, onBack, onLocationSaved }) {
             type="button"
             className="btn btn-ghost"
             onClick={useMyLocation}
-            disabled={locating}
+            disabled={locating || deleting}
           >
             {locating ? "Getting your location…" : coords ? "Update my location" : "Use my current location"}
           </button>
@@ -1911,10 +1939,56 @@ function EditProfile({ session, onBack, onLocationSaved }) {
           </p>
         </div>
 
-        <button className="btn btn-rust btn-block" onClick={save} disabled={saving}>
+        <button className="btn btn-rust btn-block" onClick={save} disabled={saving || deleting}>
           {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
         </button>
       </div>
+      <section className="cook-onboard-card account-removal" aria-labelledby="account-removal-title">
+        <h2 id="account-removal-title">Delete account</h2>
+        <p className="muted small">
+          Permanently remove your account and profile, including any cook listing and payout details.
+          Some transaction or conversation records may be retained.
+        </p>
+        {confirmDelete ? (
+          <form onSubmit={deleteAccount}>
+            <div className="form-block">
+              <label htmlFor="delete-account-confirmation">Type DELETE to confirm</label>
+              <input
+                id="delete-account-confirmation"
+                className="text-input"
+                value={deleteText}
+                onChange={(event) => setDeleteText(event.target.value)}
+                disabled={deleting}
+                autoComplete="off"
+                autoFocus
+                required
+              />
+            </div>
+            {deleteError && <p className="auth-error" role="alert">{deleteError}</p>}
+            <div className="account-removal-actions">
+              <button className="btn btn-rust" disabled={deleteText.trim() !== "DELETE" || deleting || saving || locating}>
+                {deleting ? "Deleting…" : "Permanently delete account"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={deleting}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  setDeleteText("");
+                  setDeleteError("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(true)}>
+            Delete my account
+          </button>
+        )}
+      </section>
     </div>
   );
 }
@@ -1930,6 +2004,7 @@ export default function App() {
   const [myCoords, setMyCoords] = useState(null);
   const [profileError, setProfileError] = useState(false);
   const [profileAttempt, setProfileAttempt] = useState(0);
+  const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
 
   useEffect(() => {
@@ -1979,6 +2054,7 @@ export default function App() {
 
   function navigate(next) {
     setGoogleReturnError(false);
+    setAccountDeleted(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -2005,6 +2081,7 @@ export default function App() {
         onHow={() => goToSection("how-it-works")} />
 
       <main>
+        {accountDeleted && <p className="page" role="status">Your Ghar Ka Khana account was deleted.</p>}
         {user && profileError && (
           <div className="page">
             <p className="auth-error" role="alert">We couldn’t load your account profile. Please try again.</p>
@@ -2095,6 +2172,13 @@ export default function App() {
             session={session}
             onBack={() => setView("landing")}
             onLocationSaved={setMyCoords}
+            onAccountDeleted={() => {
+              setSession(null);
+              setActiveCook(null);
+              setActiveRequestId(null);
+              navigate("landing");
+              setAccountDeleted(true);
+            }}
           />
         )}
         {view === "cook" && (
@@ -2250,6 +2334,10 @@ button{font-family:inherit; cursor:pointer;}
 
 /* cook side */
 .cook-onboard-card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin:20px 0;}
+.account-removal{max-width:480px;}
+.account-removal h2{font-size:22px;}
+.account-removal > p{margin-bottom:14px;}
+.account-removal-actions{display:flex; flex-wrap:wrap; gap:8px;}
 .payout-card{border:1.5px dashed var(--steel); background:rgba(124,139,147,.06);}
 .live-row{display:flex; justify-content:space-between; align-items:center; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line);}
 .toggle{width:46px; height:26px; border-radius:999px; background:var(--line); border:none; position:relative; flex-shrink:0;}

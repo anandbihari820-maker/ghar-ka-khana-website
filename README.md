@@ -70,3 +70,17 @@ login with an inbox you control.
 4. Open the site and select **Continue with Google**. Verify that a new user can sign up and a returning user reaches their existing profile. Test the cook role by selecting **Sign up → A home cook** before continuing with Google.
 
 [Google OAuth setup for Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+## Account deletion
+
+Apply [the account deletion migration](supabase/migrations/20261205000000_delete_my_account.sql)
+to the project's Supabase database before releasing the frontend. You can
+run the migration in Supabase's SQL Editor with a database administrator account.
+
+On a staging database with the production schema, test **Edit profile → Delete
+my account** with disposable customer and cook accounts. Verify that deletion
+removes the Auth user, profile, cook listing, and payout details. The database
+removes or retains related rows according to its existing foreign keys. If a
+constraint blocks the delete, the transaction rolls back and the user can
+contact support. Review those relationships against your records retention rules
+before deployment.
