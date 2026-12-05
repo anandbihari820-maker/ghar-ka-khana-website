@@ -900,11 +900,12 @@ function MyRequests({ customerId, onOpenChat }) {
 }
 
 /* ---------------------------- Cook onboarding / dashboard ---------------------------- */
-function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
+function CookSide({ session, role, onBack, onNeedLogin, onBecomeCook, onOpenChat }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [isCook, setIsCook] = useState(true);
+  const [settingUpCook, setSettingUpCook] = useState(false);
+  const [cookSetupError, setCookSetupError] = useState("");
   const [requests, setRequests] = useState([]);
 
   const [live, setLive] = useState(true);
@@ -931,31 +932,17 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
   const userId = session?.user?.id;
 
   useEffect(() => {
-    if (!userId) {
-      setLoading(false);
-      return;
-    }
+    if (!userId || role !== "cook") return;
+    setLoading(true);
     let cancelled = false;
     (async () => {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-      if (cancelled) return;
-
-      if (profile?.role !== "cook") {
-        setIsCook(false);
-        setLoading(false);
-        return;
-      }
-
       const { data: cp } = await supabase
         .from("cook_profiles")
         .select("*")
         .eq("id", userId)
         .maybeSingle();
-      if (!cancelled && cp) {
+      if (cancelled) return;
+      if (cp) {
         setLive(!!cp.accepting_customers);
         setCapacityTotal(cp.capacity_total ?? 4);
         setCapacityUsed(cp.capacity_used ?? 0);
@@ -992,7 +979,7 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, role]);
 
   const toggleMeal = (m) => {
     setMeals((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
@@ -1066,27 +1053,40 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
     );
   }
 
-  if (loading) {
-    return (
-      <div className="page center-page">
-        <p className="muted">Loading your cook profile…</p>
-      </div>
-    );
-  }
-
-  if (!isCook) {
+  if (role === "customer") {
     return (
       <div className="page center-page">
         <div className="sent-card">
           <h2>This account is set up as a customer</h2>
           <p className="muted">
-            You signed up looking for food, not cooking it. Create a separate cook account to use
-            this page.
+            To offer meals, set up a cook profile on this account. Your existing requests will stay on the account.
           </p>
-          <button className="btn btn-ghost" onClick={onBack}>
-            ← Back
-          </button>
+          {cookSetupError && <p role="alert">{cookSetupError}</p>}
+          <div className="auth-code-actions">
+            <button className="btn btn-rust" disabled={settingUpCook} onClick={async () => {
+              setSettingUpCook(true);
+              setCookSetupError("");
+              try {
+                await onBecomeCook();
+              } catch {
+                setCookSetupError("We couldn’t set up your cook profile. Please try again.");
+              } finally {
+                setSettingUpCook(false);
+              }
+            }}>
+              {settingUpCook ? "Setting up…" : "Set up my cook profile"}
+            </button>
+            <button className="btn btn-ghost" onClick={onBack}>← Back</button>
+          </div>
         </div>
+      </div>
+    );
+  }
+
+  if (!role || loading) {
+    return (
+      <div className="page center-page">
+        <p className="muted">Loading your cook profile…</p>
       </div>
     );
   }
@@ -1339,10 +1339,30 @@ function CookSide({ session, onBack, onNeedLogin, onOpenChat }) {
 /* ---------------------------- Auth ---------------------------- */
 
 const GOOGLE_RETURN_PARAM = "google-sign-in";
+const GOOGLE_INTENT_KEY = "gharka-khana.google-intent";
+
+function getGoogleIntent() {
+  const intent = new URLSearchParams(window.location.search).get(GOOGLE_RETURN_PARAM);
+  if (intent) return intent;
+
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(GOOGLE_INTENT_KEY));
+    if (saved?.expiresAt > Date.now()) return saved.intent;
+  } catch {
+    // The redirect URL can still carry the intent if browser storage is unavailable.
+  }
+  return null;
+}
 
 function clearGoogleReturn() {
+  const intent = getGoogleIntent();
+  try {
+    sessionStorage.removeItem(GOOGLE_INTENT_KEY);
+  } catch {
+    // Browser storage can be unavailable.
+  }
   const url = new URL(window.location.href);
-  if (!url.searchParams.has(GOOGLE_RETURN_PARAM)) return;
+  if (!intent) return;
 
   for (const key of [GOOGLE_RETURN_PARAM, "error", "error_code", "error_description"]) {
     url.searchParams.delete(key);
@@ -1352,7 +1372,7 @@ function clearGoogleReturn() {
   window.history.replaceState(window.history.state, "", url);
 }
 
-async function ensureProfile(user) {
+async function ensureProfile(user, googleIntent) {
   const profileQuery = () => supabase
     .from("profiles")
     .select("role, latitude, longitude")
@@ -1362,8 +1382,7 @@ async function ensureProfile(user) {
 
   let profile = existing;
   if (!profile) {
-    const googleCookSignup = user.app_metadata?.providers?.includes("google") &&
-      new URLSearchParams(window.location.search).get(GOOGLE_RETURN_PARAM) === "cook";
+    const googleCookSignup = googleIntent === "cook";
     const preferredRole = user.user_metadata?.role ?? (googleCookSignup ? "cook" : "customer");
     const { error } = await supabase.from("profiles").upsert(
       {
@@ -1426,10 +1445,10 @@ function otpErrorMessage(error, fallback) {
   }
 }
 
-function AuthPage({ onDone, googleReturnError }) {
-  const [mode, setMode] = useState("login");
+function AuthPage({ entryRole, googleReturnError }) {
+  const [mode, setMode] = useState(entryRole === "cook" ? "signup" : "login");
   const [method, setMethod] = useState("code");
-  const [role, setRole] = useState("customer");
+  const [role, setRole] = useState(entryRole);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -1451,13 +1470,20 @@ function AuthPage({ onDone, googleReturnError }) {
         return;
       }
       const redirectTo = new URL("/", window.location.origin);
-      redirectTo.searchParams.set(GOOGLE_RETURN_PARAM, isSignup ? role : "login");
+      const intent = isSignup ? role : entryRole === "cook" ? "cook" : "login";
+      redirectTo.searchParams.set(GOOGLE_RETURN_PARAM, intent);
+      try {
+        sessionStorage.setItem(GOOGLE_INTENT_KEY, JSON.stringify({ intent, expiresAt: Date.now() + 10 * 60_000 }));
+      } catch {
+        // The redirect URL also carries the selected role.
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: redirectTo.href },
       });
       if (error) throw error;
     } catch {
+      clearGoogleReturn();
       setError("Couldn’t open Google sign-in. Try again or continue by email.");
       setPending(null);
     }
@@ -1465,7 +1491,10 @@ function AuthPage({ onDone, googleReturnError }) {
 
   useEffect(() => {
     const resetGoogleButton = (event) => {
-      if (event.persisted) setPending((value) => value === "google" ? null : value);
+      if (event.persisted) {
+        clearGoogleReturn();
+        setPending((value) => value === "google" ? null : value);
+      }
     };
     window.addEventListener("pageshow", resetGoogleButton);
     return () => window.removeEventListener("pageshow", resetGoogleButton);
@@ -1473,6 +1502,7 @@ function AuthPage({ onDone, googleReturnError }) {
 
   async function submitCredentials(event) {
     event.preventDefault();
+    clearGoogleReturn();
     const address = email.trim();
     const name = fullName.trim();
     if (isSignup && !name) {
@@ -1495,12 +1525,10 @@ function AuthPage({ onDone, googleReturnError }) {
           })
         : await supabase.auth.signInWithPassword({ email: address, password });
       if (error) throw error;
-      if (data.session) {
-        onDone();
-      } else if (isSignup) {
+      if (!data.session && isSignup) {
         setPassword("");
         setSentTo(address);
-      } else {
+      } else if (!data.session) {
         throw new Error("Login did not return a session.");
       }
     } catch (error) {
@@ -1553,7 +1581,6 @@ function AuthPage({ onDone, googleReturnError }) {
       });
       if (error) throw error;
       if (!data.session) throw new Error("Verification did not return a session.");
-      onDone();
     } catch (error) {
       setError(otpErrorMessage(error, "Couldn’t verify the code. Try again in a moment."));
     } finally {
@@ -1997,6 +2024,7 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
 export default function App() {
   const [view, setView] = useState("landing");
   const [googleReturnError, setGoogleReturnError] = useState(false);
+  const [authEntryRole, setAuthEntryRole] = useState("customer");
   const [activeCook, setActiveCook] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const [session, setSession] = useState(undefined); // undefined = still checking
@@ -2010,11 +2038,14 @@ export default function App() {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
-      if (event === "INITIAL_SESSION" && !newSession &&
-        new URLSearchParams(window.location.search).has(GOOGLE_RETURN_PARAM)) {
-        clearGoogleReturn();
-        setGoogleReturnError(true);
-        setView("auth");
+      if (event === "INITIAL_SESSION" && !newSession) {
+        const intent = getGoogleIntent();
+        if (intent) {
+          clearGoogleReturn();
+          setAuthEntryRole(intent === "cook" ? "cook" : "customer");
+          setGoogleReturnError(true);
+          setView("auth");
+        }
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -2028,12 +2059,18 @@ export default function App() {
       return;
     }
     let active = true;
-    ensureProfile(user)
+    const googleIntent = user.app_metadata?.providers?.includes("google") ? getGoogleIntent() : null;
+    ensureProfile(user, googleIntent)
       .then(({ role, latitude, longitude }) => {
         if (!active) return;
         clearGoogleReturn();
         setRole(role);
         setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
+        setView((current) => {
+          if (current !== "auth" && !(current === "landing" && googleIntent)) return current;
+          const cookEntry = googleIntent === "cook" || (!googleIntent && authEntryRole === "cook");
+          return role === "cook" || cookEntry ? "cook" : "landing";
+        });
       })
       .catch(() => {
         if (active) setProfileError(true);
@@ -2041,15 +2078,13 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [user, profileAttempt]);
+  }, [user, profileAttempt, authEntryRole]);
 
   const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
 
-  // Guests (not logged in) see both — they haven't picked a side yet.
-  // Once logged in, each account only sees the side that applies to them.
   const nav = [];
-  if (role !== "cook") nav.push(["discover", "Find a cook"]);
-  if (role !== "customer") nav.push(["cook", "Become a cook"]);
+  if (!user || role === "customer") nav.push(["discover", "Find a cook"]);
+  nav.push(["cook", role === "cook" ? "Cook dashboard" : "Become a cook"]);
   if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
 
   function navigate(next) {
@@ -2057,6 +2092,23 @@ export default function App() {
     setAccountDeleted(false);
     setView(next);
     window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  function openAuth(entryRole = "customer") {
+    setAuthEntryRole(entryRole);
+    navigate("auth");
+  }
+
+  async function becomeCook() {
+    const { error } = await supabase
+      .from("profiles")
+      .update({ role: "cook" })
+      .eq("id", user.id)
+      .select("role")
+      .single();
+    if (error) throw error;
+    setRole(null);
+    setProfileAttempt((attempt) => attempt + 1);
   }
 
   function goToSection(id) {
@@ -2072,7 +2124,7 @@ export default function App() {
       supabase.auth.signOut();
       navigate("landing");
     },
-  } : { label: "Log in", action: () => navigate("auth") };
+  } : { label: "Log in", action: () => openAuth() };
 
   return (
     <div className="app-root">
@@ -2090,15 +2142,8 @@ export default function App() {
             </button>
           </div>
         )}
-        {view === "auth" && (
-          <AuthPage
-            googleReturnError={googleReturnError}
-            onDone={() => {
-              setGoogleReturnError(false);
-              setView((current) => current === "auth" ? "landing" : current);
-            }}
-          />
-        )}
+        {view === "auth" && !user && <AuthPage entryRole={authEntryRole} googleReturnError={googleReturnError} />}
+        {view === "auth" && user && !profileError && <p className="page" role="status">Loading your profile…</p>}
         {view === "landing" && (
           <MarketplaceHome
             apiBase={API_BASE}
@@ -2117,11 +2162,10 @@ export default function App() {
               <h2>This page is for customers</h2>
               <p className="muted">
                 You're logged in as a home cook — customers find you through your
-                listing, not the other way around. Head to Cook & earn to manage
-                your own profile.
+                listing. Open your cook dashboard to manage your profile.
               </p>
               <button className="btn btn-rust" onClick={() => setView("cook")}>
-                Go to Cook & earn
+                Open cook dashboard
               </button>
             </div>
           </div>
@@ -2139,7 +2183,7 @@ export default function App() {
           <Profile
             cook={activeCook}
             onBack={() => setView("discover")}
-            onConnect={() => (session ? setView("connect") : setView("auth"))}
+            onConnect={() => (session ? setView("connect") : openAuth())}
           />
         )}
         {view === "connect" && activeCook && (
@@ -2184,8 +2228,10 @@ export default function App() {
         {view === "cook" && (
           <CookSide
             session={session}
+            role={role}
             onBack={() => setView("landing")}
-            onNeedLogin={() => setView("auth")}
+            onNeedLogin={() => openAuth("cook")}
+            onBecomeCook={becomeCook}
             onOpenChat={(id) => {
               setActiveRequestId(id);
               setView("chat");
