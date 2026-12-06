@@ -305,7 +305,7 @@ function Discover({ onOpenCook, myCoords }) {
 }
 
 /* ---------------------------- Profile ---------------------------- */
-function Profile({ cook, onBack, onConnect }) {
+function Profile({ cook, onBack, onConnect, existingRequest, requestStatus, onRetryRequests, onOpenChat }) {
   const free = cook.capacityTotal - cook.capacityUsed;
   return (
     <div className="page">
@@ -370,13 +370,20 @@ function Profile({ cook, onBack, onConnect }) {
         </div>
       </div>
 
-      <button
-        className="btn btn-rust btn-block"
-        disabled={free <= 0}
-        onClick={onConnect}
-      >
-        {free > 0 ? "Request to connect" : "Join waitlist"}
-      </button>
+      {existingRequest ? (
+        <button className="btn btn-rust btn-block" onClick={() => onOpenChat(existingRequest.id)}>
+          View conversation
+        </button>
+      ) : requestStatus === "error" ? (
+        <>
+          <p className="auth-error" role="alert">We couldn’t check your existing requests.</p>
+          <button className="btn btn-ghost btn-block" onClick={onRetryRequests}>Retry</button>
+        </>
+      ) : (
+        <button className="btn btn-rust btn-block" disabled={free <= 0 || requestStatus === "loading"} onClick={onConnect}>
+          {requestStatus === "loading" ? "Checking your requests…" : free > 0 ? "Request to connect" : "Join waitlist"}
+        </button>
+      )}
     </div>
   );
 }
@@ -408,20 +415,19 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
       }),
     })
       .then((res) => {
-        if (!res.ok) throw new Error("offline");
+        if (!res.ok) throw new Error("Could not save request");
         return res.json();
       })
       .then((row) => {
+        if (!row?.id) throw new Error("Missing request details");
         setSending(false);
         setSent(true);
         setAlreadyExisted(!!row.already_existed);
-        onSent(row.id);
+        onSent(row);
       })
       .catch(() => {
         setSending(false);
-        setError(
-          "Couldn't reach your backend — make sure it's running (npm start) and try again."
-        );
+        setError("We couldn’t confirm your request. Please try again.");
       });
   };
 
@@ -851,25 +857,18 @@ function Chat({ requestId, viewerId, onHome }) {
 }
 
 /* ---------------------------- My requests (customer) ---------------------------- */
-function MyRequests({ customerId, onOpenChat }) {
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch(`${API_BASE}/api/connections/customer/${customerId}`)
-      .then((r) => r.json())
-      .then((rows) => {
-        setRequests(Array.isArray(rows) ? rows : []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, [customerId]);
-
+function MyRequests({ requests, status, onRetry, onOpenChat }) {
   return (
     <div className="page">
       <h1>Your requests</h1>
-      {loading && <p className="muted">Loading…</p>}
-      {!loading && requests.length === 0 && (
+      {status === "loading" && <p className="muted" role="status">Loading…</p>}
+      {status === "error" && (
+        <>
+          <p className="auth-error" role="alert">We couldn’t load your requests.</p>
+          <button className="btn btn-ghost" onClick={onRetry}>Retry</button>
+        </>
+      )}
+      {status === "ready" && requests.length === 0 && (
         <p className="muted">
           You haven't reached out to anyone yet — try Discover to find a home cook nearby.
         </p>
@@ -2034,6 +2033,8 @@ export default function App() {
   const [authEntryRole, setAuthEntryRole] = useState("customer");
   const [activeCook, setActiveCook] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
+  const [requestState, setRequestState] = useState(null);
+  const [requestAttempt, setRequestAttempt] = useState(0);
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [role, setRole] = useState(null); // "customer" | "cook" | null (guest)
   const [myCoords, setMyCoords] = useState(null);
@@ -2041,6 +2042,53 @@ export default function App() {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
+  const requestOwner = user?.id;
+  const currentRequests = requestState?.owner === requestOwner ? requestState : null;
+  const requests = currentRequests?.rows ?? [];
+  const requestStatus = currentRequests?.status ?? "loading";
+
+  useEffect(() => {
+    if (!requestOwner || (view !== "profile" && view !== "myrequests")) return;
+    const controller = new AbortController();
+    setRequestState((current) => ({
+      owner: requestOwner,
+      rows: current?.owner === requestOwner ? current.rows : [],
+      status: "loading",
+    }));
+    fetch(`${API_BASE}/api/connections/customer/${requestOwner}`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load requests");
+        return response.json();
+      })
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error("Unexpected request data");
+        if (!controller.signal.aborted) setRequestState({ owner: requestOwner, rows, status: "ready" });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRequestState((current) => ({ ...current, status: "error" }));
+      });
+    return () => controller.abort();
+  }, [requestOwner, view, requestAttempt]);
+
+  function retryRequests() {
+    setRequestAttempt((attempt) => attempt + 1);
+  }
+
+  function openRequest(requestId) {
+    setActiveRequestId(requestId);
+    setView("chat");
+  }
+
+  function rememberRequest(row) {
+    const request = { ...row, cook_profiles: { profiles: { full_name: activeCook.name } } };
+    setRequestState((current) => ({
+      owner: requestOwner,
+      rows: [request, ...(current?.owner === requestOwner ? current.rows.filter((item) => item.id !== row.id) : [])],
+      status: current?.owner === requestOwner ? current.status : "loading",
+    }));
+    setActiveRequestId(row.id);
+    retryRequests();
+  }
 
   useEffect(() => {
     function restorePublicView() {
@@ -2216,6 +2264,12 @@ export default function App() {
         {view === "profile" && activeCook && (
           <Profile
             cook={activeCook}
+            existingRequest={requests.find((request) =>
+              request.cook_id === activeCook.id && ["pending", "accepted"].includes(request.status)
+            )}
+            requestStatus={user ? requestStatus : "ready"}
+            onRetryRequests={retryRequests}
+            onOpenChat={openRequest}
             onBack={() => setView("discover")}
             onConnect={() => navigate(session ? "connect" : "discover")}
           />
@@ -2225,17 +2279,16 @@ export default function App() {
             cook={activeCook}
             customerId={customerId}
             onBack={() => setView("profile")}
-            onSent={(requestId) => setActiveRequestId(requestId)}
+            onSent={rememberRequest}
             onViewChat={() => setView("chat")}
           />
         )}
         {view === "myrequests" && session && (
           <MyRequests
-            customerId={customerId}
-            onOpenChat={(id) => {
-              setActiveRequestId(id);
-              setView("chat");
-            }}
+            requests={requests}
+            status={requestStatus}
+            onRetry={retryRequests}
+            onOpenChat={openRequest}
           />
         )}
         {view === "chat" && activeRequestId && (
