@@ -598,78 +598,101 @@ function Chat({ requestId, viewerId, onHome }) {
 
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
+  const [pendingVerification, setPendingVerification] = useState(null);
 
   const loadRazorpayScript = () =>
     new Promise((resolve) => {
       if (window.Razorpay) return resolve(true);
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
+      script.onload = () => resolve(Boolean(window.Razorpay));
+      script.onerror = () => {
+        script.remove();
+        resolve(false);
+      };
       document.body.appendChild(script);
     });
 
-  const pay = async () => {
+  async function paymentRequest(path, body) {
+    const { data } = await supabase.auth.getSession();
+    if (!data?.session?.access_token) throw new Error("Sign in again to continue with payment.");
+    const response = await fetch(`${API_BASE}/api/payments/${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session.access_token}`,
+      },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not process the payment request.");
+    return result;
+  }
+
+  async function verifyPayment(payment) {
     setPaying(true);
     setPayError("");
-    const ok = await loadRazorpayScript();
-    if (!ok) {
-      setPayError("Couldn't load the payment window — check your internet connection.");
-      setPaying(false);
-      return;
-    }
-
-    let order;
     try {
-      const res = await fetch(`${API_BASE}/api/payments/create-order`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || "Could not start payment");
-      order = await res.json();
-    } catch (err) {
-      setPayError(err.message || "Could not start payment — is your backend running?");
+      const result = await paymentRequest("verify", payment);
+      if (!result.success) throw new Error("Payment verification was not confirmed.");
+      setPendingVerification(null);
+      loadAll();
+    } catch (error) {
+      setPayError(error.message || "We couldn’t confirm payment. Retry verification before paying again.");
+    } finally {
       setPaying(false);
+    }
+  }
+
+  const pay = async () => {
+    if (pendingVerification) {
+      await verifyPayment(pendingVerification);
       return;
     }
-
-    const period = new Date().toLocaleString("en-IN", { month: "long", year: "numeric" });
-
-    const rzp = new window.Razorpay({
-      key: order.key_id,
-      order_id: order.order_id,
-      amount: order.amount,
-      currency: "INR",
-      name: "Ghar Ka Khana",
-      description: `${period} — ${arrangement.diet || ""}`,
-      handler: async (response) => {
-        try {
-          const verifyRes = await fetch(`${API_BASE}/api/payments/verify`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...response,
-              arrangement_id: arrangement.id,
-              amount,
-              period,
-            }),
-          });
-          if (!verifyRes.ok) throw new Error("Payment could not be verified");
-          loadAll();
-        } catch (err) {
-          setPayError(err.message || "Payment succeeded but couldn't be recorded — contact support.");
-        }
-        setPaying(false);
-      },
-      modal: { ondismiss: () => setPaying(false) },
-      theme: { color: "#A63D2E" },
-    });
-    rzp.on("payment.failed", () => {
-      setPayError("Payment failed or was cancelled.");
+    setPaying(true);
+    setPayError("");
+    try {
+      const loaded = await loadRazorpayScript();
+      if (!loaded) throw new Error("Couldn't load the payment window. Check your internet connection.");
+      const order = await paymentRequest("create-order", {
+        arrangement_id: arrangement.id,
+        amount: Math.round(Number(arrangement.monthly_amount) * 100),
+        currency: "INR",
+      });
+      let submitted = false;
+      let failed = false;
+      const rzp = new window.Razorpay({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Ghar Ka Khana",
+        description: "Monthly meal arrangement",
+        handler: ({ razorpay_payment_id, razorpay_order_id, razorpay_signature }) => {
+          if (submitted) return;
+          submitted = true;
+          const payment = { razorpay_payment_id, razorpay_order_id, razorpay_signature };
+          setPendingVerification(payment);
+          verifyPayment(payment);
+        },
+        modal: {
+          ondismiss: () => {
+            if (submitted) return;
+            if (!failed) setPayError("Payment window closed. You can reopen it when you’re ready.");
+            setPaying(false);
+          },
+        },
+        theme: { color: "#A63D2E" },
+      });
+      rzp.on("payment.failed", () => {
+        failed = true;
+        setPayError("Razorpay couldn’t complete the payment. You can retry in the payment window.");
+      });
+      rzp.open();
+    } catch (err) {
+      setPayError(err.message || "Could not start payment. Try again.");
       setPaying(false);
-    });
-    rzp.open();
+    }
   };
 
   if (loading || !request) {
@@ -845,9 +868,11 @@ function Chat({ requestId, viewerId, onHome }) {
                 onClick={pay}
                 disabled={paying}
               >
-                {paying ? "Opening payment window…" : `Pay ₹${Number(arrangement.monthly_amount).toLocaleString("en-IN")}`}
+                {pendingVerification
+                  ? (paying ? "Verifying payment…" : "Retry payment verification")
+                  : (paying ? "Opening payment window…" : `Pay ₹${Number(arrangement.monthly_amount).toLocaleString("en-IN")}`)}
               </button>
-              {payError && <p className="auth-error" style={{ marginTop: 10 }}>{payError}</p>}
+              {payError && <p className="auth-error" role="alert" style={{ marginTop: 10 }}>{payError}</p>}
             </>
           )}
         </div>
