@@ -11,7 +11,8 @@ import "./marketplace.css";
 // falls back to your local backend for everyday development.
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
 const PINCODE_PATTERN = /^[1-9]\d{5}$/;
-const PROFILE_STATES = Object.keys(districtsByState);
+const INDIA_STATES = Object.keys(districtsByState);
+const EMPTY_SEARCH_AREA = { state: "", district: "", pincode: "" };
 
 // Stands in for "the logged-in customer" until real sign-in is built.
 // Matches the id inserted by backend/sample-data.sql.
@@ -125,18 +126,47 @@ function Badges({ list }) {
   );
 }
 
-/* ---------------------------- Landing ---------------------------- */
-function Discover({ onOpenCook, myCoords, pincode, onPincodeChange }) {
+function StateDistrictFields({ idPrefix, state, district, onChange, profile = false }) {
+  const districtOptions = Object.hasOwn(districtsByState, state) ? districtsByState[state] : [];
+  return (
+    <>
+      <div className="form-block">
+        <label htmlFor={`${idPrefix}-state`}>State</label>
+        <select id={`${idPrefix}-state`} className="text-input" autoComplete={profile ? "address-level1" : undefined}
+          value={state} onChange={(event) => onChange(event.target.value, "")}>
+          <option value="">{profile ? "Select a state or union territory" : "All states and union territories"}</option>
+          {state && !INDIA_STATES.includes(state) && <option value={state}>{state} (saved)</option>}
+          {INDIA_STATES.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </div>
+      <div className="form-block">
+        <label htmlFor={`${idPrefix}-district`}>District</label>
+        <select id={`${idPrefix}-district`} className="text-input" autoComplete={profile ? "address-level2" : undefined}
+          value={district} disabled={!districtOptions.length} onChange={(event) => onChange(state, event.target.value)}>
+          <option value="">{districtOptions.length
+            ? (profile ? "Select a district" : "All districts")
+            : "Choose a state to see districts"}</option>
+          {district && !districtOptions.includes(district) && <option value={district}>{district} (saved)</option>}
+          {districtOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
+
+/* ---------------------------- Discover ---------------------------- */
+function Discover({ onOpenCook, myCoords, area, onAreaChange }) {
+  const { state, district, pincode } = area;
   const [veg, setVeg] = useState("any");
   const [meal, setMeal] = useState("any");
   const [sort, setSort] = useState("nearest");
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
-  const [pincodeDraft, setPincodeDraft] = useState(pincode);
+  const [draft, setDraft] = useState(area);
   const [pincodeError, setPincodeError] = useState("");
 
-  useEffect(() => setPincodeDraft(pincode), [pincode]);
+  useEffect(() => setDraft({ state, district, pincode }), [state, district, pincode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,6 +175,8 @@ function Discover({ onOpenCook, myCoords, pincode, onPincodeChange }) {
     async function loadCooks() {
       try {
         const url = new URL(`${API_BASE}/api/cooks`, window.location.origin);
+        if (state) url.searchParams.set("state", state);
+        if (district) url.searchParams.set("district", district);
         if (pincode) url.searchParams.set("pincode", pincode);
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error("Could not load cooks");
@@ -160,26 +192,28 @@ function Discover({ onOpenCook, myCoords, pincode, onPincodeChange }) {
 
     loadCooks();
     return () => controller.abort();
-  }, [attempt, pincode]);
+  }, [attempt, state, district, pincode]);
 
-  function applyPincode(value) {
+  function applyArea(nextArea) {
     setPincodeError("");
-    setPincodeDraft(value);
-    if (value === pincode) return;
+    setDraft(nextArea);
+    if (nextArea.state === state && nextArea.district === district && nextArea.pincode === pincode) return;
     setStatus("loading");
     setRows([]);
-    onPincodeChange(value);
+    onAreaChange(nextArea);
   }
 
-  function searchPincode(event) {
+  function searchArea(event) {
     event.preventDefault();
-    const value = pincodeDraft.trim();
-    if (!PINCODE_PATTERN.test(value)) {
+    const postalCode = draft.pincode.trim();
+    if (postalCode && !PINCODE_PATTERN.test(postalCode)) {
       setPincodeError("Enter a valid 6-digit PIN code.");
       return;
     }
-    applyPincode(value);
+    applyArea({ ...draft, pincode: postalCode });
   }
+
+  const areaLabel = [district, state, pincode && `PIN code ${pincode}`].filter(Boolean).join(", ");
 
   const sourceCooks = useMemo(
     () => rows.map((row, index) => mapApiCook(row, index, myCoords)),
@@ -217,20 +251,27 @@ function Discover({ onOpenCook, myCoords, pincode, onPincodeChange }) {
         </p>
       </div>
 
-      <form className="pincode-search" onSubmit={searchPincode}>
+      <form className="area-search" aria-label="Search cooks by location" onSubmit={searchArea}>
+        <StateDistrictFields idPrefix="discover" state={draft.state} district={draft.district}
+          onChange={(nextState, nextDistrict) => setDraft((current) => ({ ...current, state: nextState, district: nextDistrict }))} />
         <div className="form-block">
           <label htmlFor="discover-pincode">Search by PIN code</label>
           <input id="discover-pincode" className="text-input" inputMode="numeric" maxLength={6}
-            value={pincodeDraft} placeholder="e.g. 110001"
+            value={draft.pincode} placeholder="e.g. 110001"
             aria-invalid={pincodeError ? true : undefined}
             aria-describedby={pincodeError ? "discover-pincode-error" : undefined}
-            onChange={(event) => { setPincodeDraft(event.target.value); setPincodeError(""); }} />
+            onChange={(event) => { setDraft({ ...draft, pincode: event.target.value }); setPincodeError(""); }} />
         </div>
-        <button className="btn btn-rust">Search</button>
-        {pincode && <button type="button" className="btn btn-ghost" onClick={() => applyPincode("")}>Show all cooks</button>}
         {pincodeError && <p id="discover-pincode-error" className="auth-error" role="alert">{pincodeError}</p>}
+        {draft.state && draft.pincode && <p className="muted small">Clear the PIN code to search the whole state or district.</p>}
+        <div className="area-search-actions">
+          <button className="btn btn-rust">Search</button>
+          {(areaLabel || draft.state || draft.pincode) && (
+            <button type="button" className="btn btn-ghost" onClick={() => applyArea(EMPTY_SEARCH_AREA)}>Clear location filters</button>
+          )}
+        </div>
       </form>
-      {pincode && <p className="muted small" aria-live="polite">Showing cooks in PIN code {pincode}</p>}
+      {areaLabel && <p className="muted small" aria-live="polite">Showing cooks in {areaLabel}</p>}
 
       {!myCoords && status === "live" && rows.length > 0 && (
         <div className="data-banner">
@@ -254,7 +295,7 @@ function Discover({ onOpenCook, myCoords, pincode, onPincodeChange }) {
       {status === "live" && list.length === 0 && (
         <p className="data-banner" role="status">
           {rows.length === 0
-            ? (pincode ? `No available cooks are listed in PIN code ${pincode}.` : "There are no home cooks listed right now.")
+            ? (areaLabel ? `No available cooks are listed in ${areaLabel}.` : "There are no home cooks listed right now.")
             : "No home cooks match your filters. Try changing your selections."}
         </p>
       )}
@@ -2020,7 +2061,6 @@ function EditProfile({ session, onBack, onLocationSaved, onPincodeSaved, onAccou
   const [deleteError, setDeleteError] = useState("");
 
   const userId = session?.user?.id;
-  const districtOptions = Object.hasOwn(districtsByState, state) ? districtsByState[state] : [];
 
   useEffect(() => {
     if (!userId) return;
@@ -2201,27 +2241,11 @@ function EditProfile({ session, onBack, onLocationSaved, onPincodeSaved, onAccou
             placeholder="e.g. Model Town, Sonipat"
           />
         </div>
-        <div className="form-block">
-          <label htmlFor="profile-state">State</label>
-          <select id="profile-state" className="text-input" autoComplete="address-level1"
-            value={state} onChange={(event) => {
-              setState(event.target.value);
-              setDistrict("");
-            }}>
-            <option value="">Select a state or union territory</option>
-            {state && !PROFILE_STATES.includes(state) && <option value={state}>{state} (saved)</option>}
-            {PROFILE_STATES.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </div>
-        <div className="form-block">
-          <label htmlFor="profile-district">District</label>
-          <select id="profile-district" className="text-input" autoComplete="address-level2"
-            value={district} disabled={!districtOptions.length} onChange={(event) => setDistrict(event.target.value)}>
-            <option value="">{districtOptions.length ? "Select a district" : "Choose a state to see districts"}</option>
-            {district && !districtOptions.includes(district) && <option value={district}>{district} (saved)</option>}
-            {districtOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </div>
+        <StateDistrictFields idPrefix="profile" profile state={state} district={district}
+          onChange={(nextState, nextDistrict) => {
+            setState(nextState);
+            setDistrict(nextDistrict);
+          }} />
         <div className="form-block">
           <label htmlFor="profile-pincode">PIN code</label>
           <input id="profile-pincode" className="text-input" inputMode="numeric" autoComplete="postal-code"
@@ -2330,7 +2354,7 @@ export default function App() {
   const [role, setRole] = useState(null); // "customer" | "cook" | null (guest)
   const [myCoords, setMyCoords] = useState(null);
   const [profilePincode, setProfilePincode] = useState("");
-  const [selectedPincode, setSelectedPincode] = useState(null);
+  const [selectedArea, setSelectedArea] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [signupUserId, setSignupUserId] = useState(null);
@@ -2420,7 +2444,7 @@ export default function App() {
       setRole(null);
       setMyCoords(null);
       setProfilePincode("");
-      setSelectedPincode(null);
+      setSelectedArea(null);
       setSignupUserId(null);
       return;
     }
@@ -2583,8 +2607,8 @@ export default function App() {
         {view === "discover" && role === "customer" && (
           <Discover
             myCoords={myCoords}
-            pincode={selectedPincode ?? profilePincode}
-            onPincodeChange={setSelectedPincode}
+            area={selectedArea ?? { ...EMPTY_SEARCH_AREA, pincode: profilePincode }}
+            onAreaChange={setSelectedArea}
             onOpenCook={(c) => {
               setActiveCook(c);
               setView("profile");
@@ -2636,7 +2660,7 @@ export default function App() {
             onLocationSaved={setMyCoords}
             onPincodeSaved={(pincode) => {
               setProfilePincode(pincode);
-              setSelectedPincode(null);
+              setSelectedArea(null);
             }}
             onAccountDeleted={() => {
               setSession(null);
