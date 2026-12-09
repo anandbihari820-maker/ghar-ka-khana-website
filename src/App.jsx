@@ -3,6 +3,7 @@ import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
 import CookPhotos from "./CookPhotos";
 import ArrangementReview, { CookReviews } from "./ArrangementReview";
 import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome, MarketplaceMission } from "./Marketplace";
+import districtsByState from "./india-districts.json";
 import "./marketplace.css";
 
 // Your backend, running locally (see the backend/README.md you set up).
@@ -10,6 +11,7 @@ import "./marketplace.css";
 // falls back to your local backend for everyday development.
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
 const PINCODE_PATTERN = /^[1-9]\d{5}$/;
+const PROFILE_STATES = Object.keys(districtsByState);
 
 // Stands in for "the logged-in customer" until real sign-in is built.
 // Matches the id inserted by backend/sample-data.sql.
@@ -2018,6 +2020,7 @@ function EditProfile({ session, onBack, onLocationSaved, onPincodeSaved, onAccou
   const [deleteError, setDeleteError] = useState("");
 
   const userId = session?.user?.id;
+  const districtOptions = Object.hasOwn(districtsByState, state) ? districtsByState[state] : [];
 
   useEffect(() => {
     if (!userId) return;
@@ -2200,13 +2203,24 @@ function EditProfile({ session, onBack, onLocationSaved, onPincodeSaved, onAccou
         </div>
         <div className="form-block">
           <label htmlFor="profile-state">State</label>
-          <input id="profile-state" className="text-input" autoComplete="address-level1"
-            value={state} onChange={(event) => setState(event.target.value)} />
+          <select id="profile-state" className="text-input" autoComplete="address-level1"
+            value={state} onChange={(event) => {
+              setState(event.target.value);
+              setDistrict("");
+            }}>
+            <option value="">Select a state or union territory</option>
+            {state && !PROFILE_STATES.includes(state) && <option value={state}>{state} (saved)</option>}
+            {PROFILE_STATES.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
         </div>
         <div className="form-block">
           <label htmlFor="profile-district">District</label>
-          <input id="profile-district" className="text-input" autoComplete="address-level2"
-            value={district} onChange={(event) => setDistrict(event.target.value)} />
+          <select id="profile-district" className="text-input" autoComplete="address-level2"
+            value={district} disabled={!districtOptions.length} onChange={(event) => setDistrict(event.target.value)}>
+            <option value="">{districtOptions.length ? "Select a district" : "Choose a state to see districts"}</option>
+            {district && !districtOptions.includes(district) && <option value={district}>{district} (saved)</option>}
+            {districtOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
         </div>
         <div className="form-block">
           <label htmlFor="profile-pincode">PIN code</label>
