@@ -42,6 +42,11 @@ To stop either one, click into its Terminal and press `Ctrl + C`.
 Any time you (or I) edit `src/App.jsx`, just save the file — the
 site in your browser updates automatically, no restart needed.
 
+The [profile district list](src/india-districts.json) uses the English names
+from India’s [Local Government Directory](https://lgdirectory.gov.in/),
+using the [8 December 2026 CSV snapshot](https://github.com/ramSeraph/opendata/releases/tag/lgd-latest).
+Districts are grouped by the LGD state code.
+
 ## Email code and password login
 
 Users can choose **Email code** or **Password** when logging in or signing up.
