@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
+import CookPhotos from "./CookPhotos";
+import ArrangementReview, { CookReviews } from "./ArrangementReview";
 import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome, MarketplaceMission } from "./Marketplace";
 import "./marketplace.css";
 
@@ -49,7 +51,6 @@ function mapApiCook(row, i, myCoords) {
       ? row.reviews.reduce((s, r) => s + (r.food || 0), 0) / row.reviews.length
       : null,
     reviews: row.reviews?.length || 0,
-    served: row.reviews?.length || 0,
     capacityTotal: row.capacity_total ?? 0,
     capacityUsed: row.capacity_used ?? 0,
     veg: row.veg_type || "veg",
@@ -65,7 +66,6 @@ function mapApiCook(row, i, myCoords) {
       row.hygiene_verified && "hygiene",
     ].filter(Boolean),
     bio: row.bio || "",
-    ratingBreak: { food: 4.5, reliability: 4.5, timeliness: 4.5, hygiene: 4.5 },
   };
 }
 
@@ -352,23 +352,8 @@ function Profile({ cook, onBack, onConnect, existingRequest, requestStatus, onRe
         </div>
       </div>
 
-      <div className="rating-block">
-        <div className="rating-headline">
-          <StarRow value={cook.rating} />
-          <span className="muted"> · {cook.reviews} reviews · {cook.served} people served</span>
-        </div>
-        <div className="rating-bars">
-          {Object.entries(cook.ratingBreak).map(([k, v]) => (
-            <div className="rating-bar-row" key={k}>
-              <span className="rating-label">{k}</span>
-              <div className="rating-bar">
-                <div className="rating-bar-fill" style={{ width: `${(v / 5) * 100}%` }} />
-              </div>
-              <span className="rating-val">{v.toFixed(1)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <CookPhotos apiBase={API_BASE} cookId={cook.id} />
+      <CookReviews apiBase={API_BASE} cookId={cook.id} />
 
       {existingRequest ? (
         <button className="btn btn-rust btn-block" onClick={() => onOpenChat(existingRequest.id)}>
@@ -877,6 +862,10 @@ function Chat({ requestId, viewerId, onHome }) {
           )}
         </div>
       )}
+      {isCustomer && request.status === "accepted" && arrangement?.customer_id === viewerId
+        && ["active", "paused", "ended"].includes(arrangement.status) && (
+          <ArrangementReview key={arrangement.id} arrangementId={arrangement.id} customerId={viewerId} />
+        )}
     </div>
   );
 }
@@ -1279,6 +1268,8 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
           {saving ? "Saving…" : saved ? "Saved ✓" : hasListing ? "Save changes" : "Create cook listing"}
         </button>
       </div>
+
+      {hasListing && <CookPhotos key={userId} apiBase={API_BASE} cookId={userId} accessToken={session.access_token} />}
 
       <div className="cook-onboard-card payout-card">
         <h3>Payout &amp; identity details</h3>
@@ -2465,6 +2456,7 @@ export default function App() {
         )}
         {view === "profile" && activeCook && (
           <Profile
+            key={activeCook.id}
             cook={activeCook}
             existingRequest={requests.find((request) =>
               request.cook_id === activeCook.id && ["pending", "accepted"].includes(request.status)
@@ -2632,12 +2624,6 @@ button{font-family:inherit; cursor:pointer;}
 .profile-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:24px;}
 .profile-block{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px;}
 .rating-block{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:22px;}
-.rating-headline{margin-bottom:12px; font-size:14px;}
-.rating-bar-row{display:grid; grid-template-columns:90px 1fr 32px; align-items:center; gap:10px; margin-bottom:8px; font-size:13px;}
-.rating-label{text-transform:capitalize; color:var(--ink-soft);}
-.rating-bar{height:6px; background:var(--line); border-radius:4px; overflow:hidden;}
-.rating-bar-fill{height:100%; background:var(--turmeric);}
-.rating-val{font-family:'IBM Plex Mono',monospace; text-align:right;}
 
 /* connect / form */
 .form-block{margin-bottom:18px;}
