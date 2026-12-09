@@ -1426,7 +1426,50 @@ function clearGoogleReturn() {
   window.history.replaceState(window.history.state, "", url);
 }
 
-async function ensureProfile(user, googleIntent) {
+const emptySignupContact = { phone: "", locality: "" };
+
+function signupContact(contact) {
+  const phone = typeof contact.phone === "string" ? contact.phone.replace(/[\s().-]/g, "") : "";
+  const locality = typeof contact.locality === "string" ? contact.locality.trim() : "";
+  if (!/^\+?\d{7,15}$/.test(phone) || !locality || locality.length > 120) return null;
+  return { phone, locality };
+}
+
+function SignupContactFields({ contact, onChange, disabled }) {
+  return (
+    <>
+      <div className="form-block">
+        <label htmlFor="signup-phone">Contact number</label>
+        <input
+          id="signup-phone"
+          className="text-input"
+          type="tel"
+          autoComplete="tel"
+          value={contact.phone}
+          onChange={(event) => onChange({ ...contact, phone: event.target.value })}
+          disabled={disabled}
+          required
+        />
+      </div>
+      <div className="form-block">
+        <label htmlFor="signup-locality">Location</label>
+        <input
+          id="signup-locality"
+          className="text-input"
+          autoComplete="address-level2"
+          placeholder="Locality or city"
+          maxLength={120}
+          value={contact.locality}
+          onChange={(event) => onChange({ ...contact, locality: event.target.value })}
+          disabled={disabled}
+          required
+        />
+      </div>
+    </>
+  );
+}
+
+async function ensureProfile(user, googleIntent, details) {
   const profileQuery = () => supabase
     .from("profiles")
     .select("role, latitude, longitude")
@@ -1435,12 +1478,17 @@ async function ensureProfile(user, googleIntent) {
   if (readError) throw readError;
   if (existing) return existing;
 
+  if (!user.email) throw new Error("Missing account email");
+  const contact = signupContact(details ?? user.user_metadata ?? {});
+  if (!contact) return null;
+
   const preferredRole = user.user_metadata?.role ?? (googleIntent === "cook" ? "cook" : "customer");
   const { error } = await supabase.from("profiles").upsert(
     {
       id: user.id,
       role: preferredRole === "cook" ? "cook" : "customer",
       full_name: user.user_metadata?.full_name || user.user_metadata?.name || "New user",
+      ...contact,
     },
     { onConflict: "id", ignoreDuplicates: true }
   );
@@ -1449,6 +1497,52 @@ async function ensureProfile(user, googleIntent) {
   const { data, error: profileError } = await profileQuery().single();
   if (profileError) throw profileError;
   return data;
+}
+
+function FinishSignup({ email, onSave, onSignOut }) {
+  const [contact, setContact] = useState(emptySignupContact);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event) {
+    event.preventDefault();
+    const details = signupContact(contact);
+    if (!details) {
+      setError("Enter a valid contact number and your locality or city.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(details);
+    } catch {
+      setError("We couldn’t save your sign-up details. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="page center-page">
+      <div className="auth-card">
+        <h1>Finish signing up</h1>
+        <form onSubmit={submit}>
+          <div className="form-block">
+            <label htmlFor="signup-confirmed-email">Email</label>
+            <input id="signup-confirmed-email" className="text-input" type="email" value={email} readOnly />
+          </div>
+          <SignupContactFields contact={contact} onChange={setContact} disabled={saving} />
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="btn btn-rust btn-block" disabled={saving}>
+            {saving ? "Saving…" : "Complete sign-up"}
+          </button>
+        </form>
+        <div className="auth-code-actions">
+          <button type="button" className="btn-sm btn-ghost" disabled={saving} onClick={onSignOut}>Log out</button>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function otpErrorMessage(error, fallback) {
@@ -1473,6 +1567,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
   const [method, setMethod] = useState("code");
   const [role, setRole] = useState(entryRole);
   const [fullName, setFullName] = useState("");
+  const [contact, setContact] = useState(emptySignupContact);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -1482,6 +1577,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
   const [pending, setPending] = useState(null);
   const isSignup = mode === "signup";
   const usePassword = method === "password";
+  const signupMetadata = { full_name: fullName.trim(), role, ...signupContact(contact) };
 
   async function continueWithGoogle() {
     setError("");
@@ -1527,9 +1623,12 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
     event.preventDefault();
     clearGoogleReturn();
     const address = email.trim();
-    const name = fullName.trim();
-    if (isSignup && !name) {
+    if (isSignup && !signupMetadata.full_name) {
       setError("Enter your full name.");
+      return;
+    }
+    if (isSignup && !signupContact(contact)) {
+      setError("Enter a valid contact number and your locality or city.");
       return;
     }
     if (!usePassword) {
@@ -1544,7 +1643,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
         ? await supabase.auth.signUp({
             email: address,
             password,
-            options: { data: { full_name: name, role } },
+            options: { data: signupMetadata },
           })
         : await supabase.auth.signInWithPassword({ email: address, password });
       if (error) throw error;
@@ -1577,7 +1676,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
             email: address,
             options: {
               shouldCreateUser: isSignup,
-              data: isSignup ? { full_name: fullName.trim(), role } : undefined,
+              data: isSignup ? signupMetadata : undefined,
             },
           });
       if (error) throw error;
@@ -1762,6 +1861,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
                   required
                 />
               </div>
+              <SignupContactFields contact={contact} onChange={setContact} disabled={!!pending} />
             </>
           )}
           <div className="form-block">
@@ -2065,6 +2165,7 @@ export default function App() {
   const [myCoords, setMyCoords] = useState(null);
   const [profileError, setProfileError] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
+  const [signupUserId, setSignupUserId] = useState(null);
   const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
   const requestOwner = user?.id;
@@ -2150,21 +2251,20 @@ export default function App() {
     if (!user) {
       setRole(null);
       setMyCoords(null);
+      setSignupUserId(null);
       return;
     }
     let active = true;
     const googleIntent = user.app_metadata?.providers?.includes("google") ? getGoogleIntent() : null;
     ensureProfile(user, googleIntent)
-      .then(({ role, latitude, longitude }) => {
+      .then((profile) => {
         if (!active) return;
-        clearGoogleReturn();
-        setRole(role);
-        setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
-        setView((current) => {
-          if (current !== "auth" && !(current === "landing" && googleIntent)) return current;
-          const cookEntry = googleIntent === "cook" || (!googleIntent && authEntryRole === "cook");
-          return role === "cook" || cookEntry ? "cook" : "discover";
-        });
+        if (profile) {
+          activateProfile(profile, googleIntent);
+        } else {
+          setRole(null);
+          setSignupUserId(user.id);
+        }
       })
       .catch((error) => {
         if (active) setProfileError(profileErrorReference(error));
@@ -2173,6 +2273,18 @@ export default function App() {
       active = false;
     };
   }, [user, profileAttempt, authEntryRole]);
+
+  function activateProfile({ role, latitude, longitude }, googleIntent) {
+    clearGoogleReturn();
+    setSignupUserId(null);
+    setRole(role);
+    setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
+    setView((current) => {
+      if (current !== "auth" && !(current === "landing" && googleIntent)) return current;
+      const cookEntry = googleIntent === "cook" || (!googleIntent && authEntryRole === "cook");
+      return role === "cook" || cookEntry ? "cook" : "discover";
+    });
+  }
 
   const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
 
@@ -2224,6 +2336,25 @@ export default function App() {
       navigate("landing");
     },
   } : null;
+
+  if (user && signupUserId === user.id) {
+    return (
+      <div className="app-root">
+        <style>{CSS}</style>
+        <FinishSignup
+          key={user.id}
+          email={user.email}
+          onSignOut={auth.action}
+          onSave={async (details) => {
+            const googleIntent = user.app_metadata?.providers?.includes("google") ? getGoogleIntent() : null;
+            const profile = await ensureProfile(user, googleIntent, details);
+            if (!profile) throw new Error("Missing sign-up details");
+            activateProfile(profile, googleIntent);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="app-root">
