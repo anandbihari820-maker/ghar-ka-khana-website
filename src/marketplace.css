@@ -218,6 +218,9 @@ body { margin: 0; }
 .cook-photo-grid button, .cook-photo-upload { margin-top: .5rem; }
 .cook-photo-upload { display: grid; gap: .25rem; font-size: .9rem; font-weight: 600; }
 .cook-photo-upload input { max-width: 100%; }
+.pincode-search { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: 1rem .65rem; }
+.pincode-search .form-block { flex: 1 1 10rem; max-width: 17rem; margin: 0; }
+.pincode-search .auth-error { flex-basis: 100%; }
 .cook-review { border-top: 1px solid var(--line); margin-top: .65rem; padding-top: .65rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .market-cook-card img { width: 100%; height: auto; aspect-ratio: 1.8; object-fit: cover; display: block; }
 .market-cook-content { padding: 1.15rem; }
