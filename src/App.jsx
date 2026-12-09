@@ -43,7 +43,7 @@ function mapApiCook(row, i, myCoords) {
       .join("")
       .toUpperCase(),
     hue: hues[i % hues.length],
-    distance: km != null ? `${km.toFixed(1)} km` : "distance unknown",
+    distance: km != null ? (km < 1 ? "under 1 km" : `about ${Math.round(km)} km`) : "distance unknown",
     distanceValue: km, // used for sorting; null sorts last
     rating: row.reviews?.length
       ? row.reviews.reduce((s, r) => s + (r.food || 0), 0) / row.reviews.length
@@ -177,14 +177,14 @@ function Discover({ onOpenCook, myCoords }) {
           {!myCoords
             ? "Browse available home cooks."
             : sort === "nearest"
-              ? "Nearest first when distance is available."
-              : "Distances are shown when available."}
+              ? "Nearby cooks first when distance is available."
+              : "Approximate distances are shown when available."}
         </p>
       </div>
 
       {!myCoords && status === "live" && rows.length > 0 && (
         <div className="data-banner">
-          Turn on location in Edit profile to see real distances and sort by nearest.
+          Set your location in Edit profile to see approximate distances and sort by nearest.
         </div>
       )}
       {status === "loading" && (
@@ -1479,8 +1479,11 @@ async function ensureProfile(user, googleIntent, details) {
   if (existing) return existing;
 
   if (!user.email) throw new Error("Missing account email");
-  const contact = signupContact(details ?? user.user_metadata ?? {});
-  if (!contact) return null;
+  const contact = signupContact(details ?? {});
+  const latitude = details?.latitude;
+  const longitude = details?.longitude;
+  if (!contact || !Number.isFinite(latitude) || Math.abs(latitude) > 90
+    || !Number.isFinite(longitude) || Math.abs(longitude) > 180) return null;
 
   const preferredRole = user.user_metadata?.role ?? (googleIntent === "cook" ? "cook" : "customer");
   const { error } = await supabase.from("profiles").upsert(
@@ -1489,6 +1492,8 @@ async function ensureProfile(user, googleIntent, details) {
       role: preferredRole === "cook" ? "cook" : "customer",
       full_name: user.user_metadata?.full_name || user.user_metadata?.name || "New user",
       ...contact,
+      latitude,
+      longitude,
     },
     { onConflict: "id", ignoreDuplicates: true }
   );
@@ -1499,10 +1504,36 @@ async function ensureProfile(user, googleIntent, details) {
   return data;
 }
 
-function FinishSignup({ email, onSave, onSignOut }) {
-  const [contact, setContact] = useState(emptySignupContact);
+function FinishSignup({ email, metadata, onSave, onSignOut }) {
+  const [contact, setContact] = useState(() => signupContact(metadata ?? {}) ?? emptySignupContact);
+  const [location, setLocation] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  function requestLocation() {
+    setLocation(null);
+    setLocationError("");
+    if (!navigator.geolocation) {
+      setLocationError("Location access is unavailable in this browser. Open the site in a browser that supports location access.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude } }) => {
+        setLocation({ latitude, longitude });
+        setLocating(false);
+      },
+      (error) => {
+        setLocationError(error.code === 1
+          ? "Allow location access in your browser’s settings for this site, then try again."
+          : "We couldn’t get your location. Check that location services are on and try again.");
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+    );
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -1511,10 +1542,14 @@ function FinishSignup({ email, onSave, onSignOut }) {
       setError("Enter a valid contact number and your locality or city.");
       return;
     }
+    if (!location) {
+      setLocationError("Share your device location to complete sign-up.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
-      await onSave(details);
+      await onSave({ ...details, ...location });
     } catch {
       setError("We couldn’t save your sign-up details. Try again.");
     } finally {
@@ -1532,8 +1567,17 @@ function FinishSignup({ email, onSave, onSignOut }) {
             <input id="signup-confirmed-email" className="text-input" type="email" value={email} readOnly />
           </div>
           <SignupContactFields contact={contact} onChange={setContact} disabled={saving} />
+          <div className="form-block">
+            <h4>Device location</h4>
+            <p className="muted small">Allow location access to finish signing up. We use it to show approximate distances to nearby cooks.</p>
+            <button type="button" className="btn btn-ghost" disabled={locating || saving} onClick={requestLocation}>
+              {locating ? "Getting your location…" : location ? "Update device location" : "Share device location"}
+            </button>
+            {location && <p className="muted small" role="status">Device location received.</p>}
+            {locationError && <p className="auth-error" role="alert">{locationError}</p>}
+          </div>
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="btn btn-rust btn-block" disabled={saving}>
+          <button className="btn btn-rust btn-block" disabled={saving || locating || !location}>
             {saving ? "Saving…" : "Complete sign-up"}
           </button>
         </form>
@@ -1799,6 +1843,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
         </div>
 
         <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
+        {isSignup && <p className="muted small">You’ll need to allow device location access to complete sign-up.</p>}
 
         <form onSubmit={submitCredentials}>
           <div className="form-block">
@@ -2069,8 +2114,8 @@ function EditProfile({ session, onBack, onLocationSaved, onAccountDeleted }) {
           <label>Precise location</label>
           <p className="muted small" style={{ marginBottom: 8 }}>
             {coords
-              ? `Saved — used to show real distances (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`
-              : "Not set yet — needed to show real distances to nearby cooks."}
+              ? "Saved for approximate distance estimates."
+              : "Set your location to see approximate distances to nearby cooks."}
           </p>
           <button
             type="button"
@@ -2274,13 +2319,13 @@ export default function App() {
     };
   }, [user, profileAttempt, authEntryRole]);
 
-  function activateProfile({ role, latitude, longitude }, googleIntent) {
+  function activateProfile({ role, latitude, longitude }, googleIntent, finishedSignup = false) {
     clearGoogleReturn();
     setSignupUserId(null);
     setRole(role);
     setMyCoords(latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null);
     setView((current) => {
-      if (current !== "auth" && !(current === "landing" && googleIntent)) return current;
+      if (!finishedSignup && current !== "auth" && !(current === "landing" && googleIntent)) return current;
       const cookEntry = googleIntent === "cook" || (!googleIntent && authEntryRole === "cook");
       return role === "cook" || cookEntry ? "cook" : "discover";
     });
@@ -2344,12 +2389,13 @@ export default function App() {
         <FinishSignup
           key={user.id}
           email={user.email}
+          metadata={user.user_metadata}
           onSignOut={auth.action}
           onSave={async (details) => {
             const googleIntent = user.app_metadata?.providers?.includes("google") ? getGoogleIntent() : null;
             const profile = await ensureProfile(user, googleIntent, details);
             if (!profile) throw new Error("Missing sign-up details");
-            activateProfile(profile, googleIntent);
+            activateProfile(profile, googleIntent, true);
           }}
         />
       </div>
