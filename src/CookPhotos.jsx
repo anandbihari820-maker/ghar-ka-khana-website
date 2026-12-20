@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./supabaseClient";
 import { useEffect, useState } from "react";
 
 const photoCategories = [["food", "Food"], ["kitchen", "Kitchen"]];
@@ -36,7 +37,7 @@ export default function CookPhotos({ apiBase, cookId, accessToken }) {
   useEffect(() => {
     const controller = new AbortController();
     setReadError(false);
-    fetch(endpoint, { signal: controller.signal })
+    authenticatedFetch(endpoint, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load photos.");
         return response.json();

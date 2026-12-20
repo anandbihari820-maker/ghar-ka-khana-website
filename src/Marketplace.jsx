@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./supabaseClient";
 import { useEffect, useState } from "react";
 import {
   ArrowRight, BadgeCheck, BriefcaseBusiness, ChefHat, ClipboardList, CookingPot,
@@ -121,7 +122,7 @@ function FeaturedCooks({ apiBase, mapCook, onOpenCook }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${apiBase}/api/cooks`, { signal: controller.signal })
+    authenticatedFetch(`${apiBase}/api/cooks`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Unable to load cooks");
         return response.json();
@@ -226,10 +227,12 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
 
       <section className="market-wrap market-section" aria-labelledby="market-cooks" data-market-reveal>
         <div className="market-heading-row">
-          <SectionTitle id="market-cooks" title="Featured home cooks">Get a feel for what’s cooking in your neighbourhood.</SectionTitle>
+          <SectionTitle id="market-cooks" title={onOpenCook ? "Featured home cooks" : "Find a cook near you"}>
+            {onOpenCook ? "Get a feel for what’s cooking in your neighbourhood." : "Sign in to see local cooks, their menus and prices."}
+          </SectionTitle>
           <button className="market-button market-secondary" onClick={goDiscover}>Find a cook</button>
         </div>
-        <FeaturedCooks apiBase={apiBase} mapCook={mapCook} onOpenCook={onOpenCook} />
+        {onOpenCook && <FeaturedCooks apiBase={apiBase} mapCook={mapCook} onOpenCook={onOpenCook} />}
       </section>
 
       <section className="market-band market-safety" aria-labelledby="market-safety" data-market-reveal>

@@ -17,3 +17,14 @@ export async function isGoogleSignInEnabled() {
   const settings = await response.json();
   return settings.external?.google === true;
 }
+
+// Use the current session on each request, including after a token refresh.
+export async function authenticatedFetch(url, options = {}) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session?.access_token) throw new Error("Sign in to continue.");
+  const headers = new Headers(options.headers);
+  headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  const response = await fetch(url, { ...options, headers, cache: "no-store" });
+  if (response.status === 401 || response.status === 403) throw new Error("Sign in to continue.");
+  return response;
+}
