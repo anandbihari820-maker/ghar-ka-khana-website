@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "./supabaseClient";
+import { supabase, authenticatedFetch } from "./supabaseClient";
 
 export default function ArrangementReview({ arrangementId, customerId }) {
   const [review, setReview] = useState(null);
@@ -96,7 +96,7 @@ export function CookReviews({ apiBase, cookId }) {
   useEffect(() => {
     const controller = new AbortController();
     setError(false);
-    fetch(`${apiBase}/api/cooks/${cookId}`, { signal: controller.signal })
+    authenticatedFetch(`${apiBase}/api/cooks/${cookId}`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load reviews.");
         return response.json();

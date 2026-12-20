@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { isGoogleSignInEnabled, supabase } from "./supabaseClient";
+import { isGoogleSignInEnabled, supabase, authenticatedFetch } from "./supabaseClient";
 import CookPhotos from "./CookPhotos";
 import ArrangementReview, { CookReviews } from "./ArrangementReview";
 import { MarketplaceAbout, MarketplaceFooter, MarketplaceHeader, MarketplaceHome, MarketplaceMission } from "./Marketplace";
@@ -13,10 +13,6 @@ const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
 const PINCODE_PATTERN = /^[1-9]\d{5}$/;
 const INDIA_STATES = Object.keys(districtsByState);
 const EMPTY_SEARCH_AREA = { state: "", district: "", pincode: "" };
-
-// Stands in for "the logged-in customer" until real sign-in is built.
-// Matches the id inserted by backend/sample-data.sql.
-const DEMO_CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 
 // Turns a database row (from GET /api/cooks) into the shape the
 // cards/profile UI already expects.
@@ -178,7 +174,7 @@ function Discover({ onOpenCook, myCoords, area, onAreaChange }) {
         if (state) url.searchParams.set("state", state);
         if (district) url.searchParams.set("district", district);
         if (pincode) url.searchParams.set("pincode", pincode);
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await authenticatedFetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error("Could not load cooks");
         const cooks = await response.json();
         if (!Array.isArray(cooks)) throw new Error("Unexpected cook data");
@@ -481,7 +477,7 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
   const sendRequest = () => {
     setSending(true);
     setError("");
-    fetch(`${API_BASE}/api/connections`, {
+    authenticatedFetch(`${API_BASE}/api/connections`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -603,18 +599,18 @@ function Chat({ requestId, viewerId, onHome }) {
   const [handover, setHandover] = useState("pickup");
 
   const loadAll = () => {
-    fetch(`${API_BASE}/api/connections/${requestId}`)
+    authenticatedFetch(`${API_BASE}/api/connections/${requestId}`)
       .then((r) => r.json())
       .then((r) => {
         setRequest(r);
         setAmount((a) => a || r.cook_profiles?.price_per_month || 0);
       })
       .catch(() => {});
-    fetch(`${API_BASE}/api/connections/${requestId}/messages`)
+    authenticatedFetch(`${API_BASE}/api/connections/${requestId}/messages`)
       .then((r) => r.json())
       .then(setMessages)
       .catch(() => {});
-    fetch(`${API_BASE}/api/arrangements/by-request/${requestId}`)
+    authenticatedFetch(`${API_BASE}/api/arrangements/by-request/${requestId}`)
       .then((r) => r.json())
       .then((a) => a && setArrangement(a))
       .catch(() => {});
@@ -632,7 +628,7 @@ function Chat({ requestId, viewerId, onHome }) {
     if (!draft.trim()) return;
     const body = draft;
     setDraft("");
-    fetch(`${API_BASE}/api/connections/${requestId}/messages`, {
+    authenticatedFetch(`${API_BASE}/api/connections/${requestId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sender_id: viewerId, body }),
@@ -642,7 +638,7 @@ function Chat({ requestId, viewerId, onHome }) {
   };
 
   const respond = (status) => {
-    fetch(`${API_BASE}/api/connections/${requestId}`, {
+    authenticatedFetch(`${API_BASE}/api/connections/${requestId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -652,7 +648,7 @@ function Chat({ requestId, viewerId, onHome }) {
   };
 
   const createArrangement = () => {
-    fetch(`${API_BASE}/api/arrangements`, {
+    authenticatedFetch(`${API_BASE}/api/arrangements`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1101,7 +1097,7 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
       }
 
       // Real incoming requests, via the backend.
-      fetch(`${API_BASE}/api/connections/cook/${userId}`)
+      authenticatedFetch(`${API_BASE}/api/connections/cook/${userId}`)
         .then((r) => (r.ok ? r.json() : []))
         .then((rows) => !cancelled && setRequests(rows))
         .catch(() => {});
@@ -1189,7 +1185,7 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
   };
 
   const respond = async (requestId, status) => {
-    await fetch(`${API_BASE}/api/connections/${requestId}`, {
+    await authenticatedFetch(`${API_BASE}/api/connections/${requestId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
@@ -2430,7 +2426,8 @@ export default function App() {
   const [signupUserId, setSignupUserId] = useState(null);
   const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
-  const requestOwner = user?.id;
+  const hasProfile = Boolean(user && role);
+  const requestOwner = hasProfile ? user.id : null;
   const currentRequests = requestState?.owner === requestOwner ? requestState : null;
   const requests = currentRequests?.rows ?? [];
   const requestStatus = currentRequests?.status ?? "loading";
@@ -2443,7 +2440,7 @@ export default function App() {
       rows: current?.owner === requestOwner ? current.rows : [],
       status: "loading",
     }));
-    fetch(`${API_BASE}/api/connections/customer/${requestOwner}`, { signal: controller.signal })
+    authenticatedFetch(`${API_BASE}/api/connections/customer/${requestOwner}`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Could not load requests");
         return response.json();
@@ -2494,7 +2491,12 @@ export default function App() {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
-      if (event === "SIGNED_OUT") setView(publicView());
+      if (event === "SIGNED_OUT") {
+        setActiveCook(null);
+        setActiveRequestId(null);
+        setRequestState(null);
+        setView(publicView());
+      }
       if (event === "INITIAL_SESSION" && !newSession) {
         const intent = getGoogleIntent();
         if (intent) {
@@ -2551,7 +2553,7 @@ export default function App() {
     });
   }
 
-  const customerId = session?.user?.id || DEMO_CUSTOMER_ID;
+  const customerId = user?.id;
 
   const nav = Object.entries(publicPages).map(([id, page]) => [id, page.title]);
   if (user && role === "customer") nav.push(["discover", "Discover"]);
@@ -2596,8 +2598,12 @@ export default function App() {
 
   const auth = session ? {
     label: "Log out",
-    action: () => {
-      supabase.auth.signOut();
+    action: async () => {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        window.alert("Couldn’t log out. Please try again.");
+        return;
+      }
       navigate("landing");
     },
   } : null;
@@ -2654,7 +2660,7 @@ export default function App() {
             mapCook={mapApiCook}
             goDiscover={() => navigate("discover")}
             goCook={() => navigate("cook")}
-            onOpenCook={user ? (c) => {
+            onOpenCook={hasProfile ? (c) => {
               setActiveCook(c);
               navigate("profile");
             } : undefined}
@@ -2674,7 +2680,7 @@ export default function App() {
             </div>
           </div>
         )}
-        {view === "discover" && role === "customer" && (
+        {view === "discover" && user && role === "customer" && (
           <Discover
             myCoords={myCoords}
             area={selectedArea ?? { ...EMPTY_SEARCH_AREA, pincode: profilePincode }}
@@ -2685,21 +2691,21 @@ export default function App() {
             }}
           />
         )}
-        {view === "profile" && activeCook && (
+        {view === "profile" && hasProfile && activeCook && (
           <Profile
             key={activeCook.id}
             cook={activeCook}
             existingRequest={requests.find((request) =>
               request.cook_id === activeCook.id && ["pending", "accepted"].includes(request.status)
             )}
-            requestStatus={user ? requestStatus : "ready"}
+            requestStatus={requestStatus}
             onRetryRequests={retryRequests}
             onOpenChat={openRequest}
             onBack={() => setView("discover")}
-            onConnect={() => navigate(session ? "connect" : "discover")}
+            onConnect={() => navigate("connect")}
           />
         )}
-        {view === "connect" && activeCook && (
+        {view === "connect" && hasProfile && activeCook && (
           <Connect
             cook={activeCook}
             customerId={customerId}
@@ -2708,7 +2714,7 @@ export default function App() {
             onViewChat={() => setView("chat")}
           />
         )}
-        {view === "myrequests" && session && (
+        {view === "myrequests" && hasProfile && (
           <MyRequests
             requests={requests}
             status={requestStatus}
@@ -2716,10 +2722,10 @@ export default function App() {
             onOpenChat={openRequest}
           />
         )}
-        {view === "chat" && activeRequestId && (
+        {view === "chat" && hasProfile && activeRequestId && (
           <Chat
             requestId={activeRequestId}
-            viewerId={session?.user?.id || customerId}
+            viewerId={user.id}
             onHome={() => setView("landing")}
           />
         )}
