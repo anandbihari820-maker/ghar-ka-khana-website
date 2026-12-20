@@ -1010,7 +1010,9 @@ function profileErrorReference(error) {
   return /^[A-Z0-9]{4,12}$/.test(error?.code ?? "") ? error.code : "connection";
 }
 
-function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
+function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSaved }) {
+  const [area, setArea] = useState(EMPTY_SEARCH_AREA);
+  const [savedArea, setSavedArea] = useState(EMPTY_SEARCH_AREA);
   const [loading, setLoading] = useState(true);
   const [listingError, setListingError] = useState("");
   const [listingAttempt, setListingAttempt] = useState(0);
@@ -1058,6 +1060,17 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
         .maybeSingle();
       if (cancelled) return;
       if (error) throw error;
+      const { data: profile, error: areaError } = await supabase.from("profiles")
+        .select("state, district, pincode").eq("id", userId).single();
+      if (cancelled) return;
+      if (areaError) throw areaError;
+      const location = {
+        state: profile.state ?? "",
+        district: profile.district ?? "",
+        pincode: profile.pincode ?? "",
+      };
+      setArea(location);
+      setSavedArea(location);
       setHasListing(Boolean(cp));
       if (cp) {
         setLive(!!cp.accepting_customers);
@@ -1129,6 +1142,22 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
     setSaved(false);
     setSaveError("");
     try {
+      const postalCode = area.pincode.trim();
+      if (postalCode && !PINCODE_PATTERN.test(postalCode)) {
+        setSaveError("Enter a valid 6-digit PIN code.");
+        return;
+      }
+      if (area.state !== savedArea.state || area.district !== savedArea.district || postalCode !== savedArea.pincode) {
+        const { error } = await supabase.from("profiles")
+          .update({ state: area.state || null, district: area.district || null, pincode: postalCode || null })
+          .eq("id", userId).select("id").single();
+        if (error) {
+          setSaveError("We couldn’t save your location. Please try again.");
+          return;
+        }
+        setSavedArea({ ...area, pincode: postalCode });
+        onPincodeSaved(postalCode);
+      }
       const listing = {
         accepting_customers: live,
         capacity_total: capacityTotal,
@@ -1238,6 +1267,17 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat }) {
 
       <div className="cook-onboard-card">
         {!hasListing && <p className="muted">Add your meal details and save to create your cook listing.</p>}
+        <fieldset disabled={saving} className="mb-6">
+          <legend>Kitchen location</legend>
+          <p className="muted small">This updates your profile and helps customers find your listing by area.</p>
+          <StateDistrictFields idPrefix="cook" profile state={area.state} district={area.district}
+            onChange={(state, district) => setArea({ ...area, state, district })} />
+          <div className="form-block">
+            <label htmlFor="cook-pincode">PIN code</label>
+            <input id="cook-pincode" className="text-input" inputMode="numeric" autoComplete="postal-code"
+              maxLength={6} value={area.pincode} onChange={(event) => setArea({ ...area, pincode: event.target.value })} />
+          </div>
+        </fieldset>
         <div className="live-row">
           <div>
             <h3>Accepting new customers</h3>
@@ -2677,6 +2717,10 @@ export default function App() {
             role={role}
             onBack={() => setView("landing")}
             onBecomeCook={becomeCook}
+            onPincodeSaved={(pincode) => {
+              setProfilePincode(pincode);
+              setSelectedArea(null);
+            }}
             onOpenChat={(id) => {
               setActiveRequestId(id);
               setView("chat");
