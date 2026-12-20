@@ -126,14 +126,14 @@ function Badges({ list }) {
   );
 }
 
-function StateDistrictFields({ idPrefix, state, district, onChange, profile = false }) {
+function StateDistrictFields({ idPrefix, state, district, onChange, profile = false, required = false, disabled = false }) {
   const districtOptions = Object.hasOwn(districtsByState, state) ? districtsByState[state] : [];
   return (
     <>
       <div className="form-block">
         <label htmlFor={`${idPrefix}-state`}>State</label>
         <select id={`${idPrefix}-state`} className="text-input" autoComplete={profile ? "address-level1" : undefined}
-          value={state} onChange={(event) => onChange(event.target.value, "")}>
+          value={state} required={required} disabled={disabled} onChange={(event) => onChange(event.target.value, "")}>
           <option value="">{profile ? "Select a state or union territory" : "All states and union territories"}</option>
           {state && !INDIA_STATES.includes(state) && <option value={state}>{state} (saved)</option>}
           {INDIA_STATES.map((name) => <option key={name} value={name}>{name}</option>)}
@@ -142,7 +142,7 @@ function StateDistrictFields({ idPrefix, state, district, onChange, profile = fa
       <div className="form-block">
         <label htmlFor={`${idPrefix}-district`}>District</label>
         <select id={`${idPrefix}-district`} className="text-input" autoComplete={profile ? "address-level2" : undefined}
-          value={district} disabled={!districtOptions.length} onChange={(event) => onChange(state, event.target.value)}>
+          value={district} required={required} disabled={disabled || !districtOptions.length} onChange={(event) => onChange(state, event.target.value)}>
           <option value="">{districtOptions.length
             ? (profile ? "Select a district" : "All districts")
             : "Choose a state to see districts"}</option>
@@ -1550,13 +1550,18 @@ function clearGoogleReturn() {
   window.history.replaceState(window.history.state, "", url);
 }
 
-const emptySignupContact = { phone: "", locality: "" };
+const emptySignupContact = { phone: "", locality: "", ...EMPTY_SEARCH_AREA };
+const signupContactError = "Enter a valid contact number, locality or city, state, district and 6-digit PIN code.";
 
 function signupContact(contact) {
   const phone = typeof contact.phone === "string" ? contact.phone.replace(/[\s().-]/g, "") : "";
   const locality = typeof contact.locality === "string" ? contact.locality.trim() : "";
   if (!/^\+?\d{7,15}$/.test(phone) || !locality || locality.length > 120) return null;
-  return { phone, locality };
+  const { state, district } = contact;
+  const pincode = typeof contact.pincode === "string" ? contact.pincode.trim() : "";
+  if (!INDIA_STATES.includes(state) || !districtsByState[state].includes(district)
+    || !PINCODE_PATTERN.test(pincode)) return null;
+  return { phone, locality, state, district, pincode };
 }
 
 function SignupContactFields({ contact, onChange, disabled }) {
@@ -1576,15 +1581,35 @@ function SignupContactFields({ contact, onChange, disabled }) {
         />
       </div>
       <div className="form-block">
-        <label htmlFor="signup-locality">Location</label>
+        <label htmlFor="signup-locality">Locality or city</label>
         <input
           id="signup-locality"
           className="text-input"
-          autoComplete="address-level2"
+          autoComplete="address-level3"
           placeholder="Locality or city"
           maxLength={120}
           value={contact.locality}
           onChange={(event) => onChange({ ...contact, locality: event.target.value })}
+          disabled={disabled}
+          required
+        />
+      </div>
+      <StateDistrictFields idPrefix="signup" profile required disabled={disabled}
+        state={contact.state} district={contact.district}
+        onChange={(state, district) => onChange({ ...contact, state, district })} />
+      <div className="form-block">
+        <label htmlFor="signup-pincode">PIN code</label>
+        <input
+          id="signup-pincode"
+          className="text-input"
+          inputMode="numeric"
+          autoComplete="postal-code"
+          pattern="[1-9][0-9]{5}"
+          title="Enter a 6-digit PIN code starting with 1–9."
+          maxLength={6}
+          placeholder="e.g. 110001"
+          value={contact.pincode}
+          onChange={(event) => onChange({ ...contact, pincode: event.target.value })}
           disabled={disabled}
           required
         />
@@ -1629,7 +1654,11 @@ async function ensureProfile(user, googleIntent, details) {
 }
 
 function FinishSignup({ email, metadata, onSave, onSignOut }) {
-  const [contact, setContact] = useState(() => signupContact(metadata ?? {}) ?? emptySignupContact);
+  const [contact, setContact] = useState(() => signupContact(metadata ?? {}) ?? {
+    ...emptySignupContact,
+    phone: typeof metadata?.phone === "string" ? metadata.phone : "",
+    locality: typeof metadata?.locality === "string" ? metadata.locality : "",
+  });
   const [location, setLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
@@ -1663,7 +1692,7 @@ function FinishSignup({ email, metadata, onSave, onSignOut }) {
     event.preventDefault();
     const details = signupContact(contact);
     if (!details) {
-      setError("Enter a valid contact number and your locality or city.");
+      setError(signupContactError);
       return;
     }
     if (!location) {
@@ -1685,6 +1714,7 @@ function FinishSignup({ email, metadata, onSave, onSignOut }) {
     <main className="page center-page">
       <div className="auth-card">
         <h1>Finish signing up</h1>
+        <p className="muted small">All fields are required.</p>
         <form onSubmit={submit}>
           <div className="form-block">
             <label htmlFor="signup-confirmed-email">Email</label>
@@ -1796,7 +1826,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
       return;
     }
     if (isSignup && !signupContact(contact)) {
-      setError("Enter a valid contact number and your locality or city.");
+      setError(signupContactError);
       return;
     }
     if (!usePassword) {
@@ -1967,7 +1997,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
         </div>
 
         <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
-        {isSignup && <p className="muted small">You’ll need to allow device location access to complete sign-up.</p>}
+        {isSignup && <p className="muted small">All fields are required. You’ll also need to share your device location.</p>}
 
         <form onSubmit={submitCredentials}>
           <div className="form-block">
