@@ -1006,6 +1006,97 @@ function profileErrorReference(error) {
   return /^[A-Z0-9]{4,12}$/.test(error?.code ?? "") ? error.code : "connection";
 }
 
+function CustomerRequests({ userId, onOpenChat }) {
+  const [requests, setRequests] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    authenticatedFetch(`${API_BASE}/api/connections/cook/${userId}`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error();
+        if (!controller.signal.aborted) setRequests(rows);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("We couldn’t load customer requests.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [userId, attempt]);
+
+  async function respond(requestId, status) {
+    setError("");
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/api/connections/${requestId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error();
+      setRequests((rows) => status === "declined"
+        ? rows.filter((row) => row.id !== requestId)
+        : rows.map((row) => row.id === requestId ? { ...row, status } : row));
+    } catch {
+      setError("We couldn’t update the request. Reload your requests and try again.");
+    }
+  }
+
+  return (
+    <div className="requests-card">
+      {loading && <p role="status">Loading requests…</p>}
+      {error && <p className="auth-error" role="alert">{error} <button className="btn-sm btn-ghost" onClick={() => setAttempt((n) => n + 1)}>Retry</button></p>}
+      {!loading && !error && requests.length === 0 && (
+        <p className="muted small" style={{ marginTop: 12 }}>
+          When a customer contacts you, their request will appear here.
+        </p>
+      )}
+      {requests.map((r) => (
+        <div className="req-row" key={r.id}>
+          <span
+            className="avatar"
+            style={{ background: "hsl(210 55% 88%)", color: "hsl(210 45% 30%)" }}
+          >
+            {(r.profiles?.full_name || "??").slice(0, 2).toUpperCase()}
+          </span>
+          <div className="req-info">
+            <b>{r.profiles?.full_name || "Someone nearby"}</b>
+            <span className="muted small">
+              {r.meal} · {r.portions} {r.portions === 1 ? "person" : "people"}
+              {r.status === "accepted" ? " · accepted" : ""}
+              {r.message ? ` · "${r.message}"` : ""}
+            </span>
+          </div>
+          <div className="req-actions">
+            <button className="btn-sm btn-ghost" onClick={() => onOpenChat(r.id)}>
+              Chat
+            </button>
+            {r.status === "pending" && (
+              <>
+                <button className="btn-sm btn-ghost" onClick={() => respond(r.id, "declined")}>
+                  Decline
+                </button>
+                <button className="btn-sm btn-rust" onClick={() => respond(r.id, "accepted")}>
+                  Accept
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSaved }) {
   const [area, setArea] = useState(EMPTY_SEARCH_AREA);
   const [savedArea, setSavedArea] = useState(EMPTY_SEARCH_AREA);
@@ -1018,7 +1109,6 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
   const [saved, setSaved] = useState(false);
   const [settingUpCook, setSettingUpCook] = useState(false);
   const [cookSetupError, setCookSetupError] = useState("");
-  const [requests, setRequests] = useState([]);
 
   const [live, setLive] = useState(false);
   const [capacityTotal, setCapacityTotal] = useState(4);
@@ -1096,11 +1186,6 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
         setBankIfsc(payout.bank_ifsc || "");
       }
 
-      // Real incoming requests, via the backend.
-      authenticatedFetch(`${API_BASE}/api/connections/cook/${userId}`)
-        .then((r) => (r.ok ? r.json() : []))
-        .then((rows) => !cancelled && setRequests(rows))
-        .catch(() => {});
     })().catch((error) => {
       if (!cancelled) {
         setListingError(profileErrorReference(error));
@@ -1184,27 +1269,13 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
     }
   };
 
-  const respond = async (requestId, status) => {
-    await authenticatedFetch(`${API_BASE}/api/connections/${requestId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    }).catch(() => {});
-    // Declined requests disappear; accepted ones stay so you can still chat.
-    setRequests((prev) =>
-      status === "declined"
-        ? prev.filter((r) => r.id !== requestId)
-        : prev.map((r) => (r.id === requestId ? { ...r, status } : r))
-    );
-  };
-
   if (role === "customer") {
     return (
       <div className="page center-page">
         <div className="sent-card">
           <h2>This account is set up as a customer</h2>
           <p className="muted">
-            To offer meals, set up a cook profile on this account. Your existing requests will stay on the account.
+            To offer meals, set up a cook profile on this account. After switching, you’ll see incoming customer requests and lose access to browsing cooks and your sent requests.
           </p>
           {cookSetupError && <p role="alert">{cookSetupError}</p>}
           <div className="auth-code-actions">
@@ -1465,47 +1536,8 @@ function CookSide({ session, role, onBack, onBecomeCook, onOpenChat, onPincodeSa
         </button>
       </div>
 
-      <div className="requests-card">
-        <h3>Connection requests</h3>
-        {requests.length === 0 && (
-          <p className="muted small" style={{ marginTop: 12 }}>
-            No pending requests right now.
-          </p>
-        )}
-        {requests.map((r) => (
-          <div className="req-row" key={r.id}>
-            <span
-              className="avatar"
-              style={{ background: "hsl(210 55% 88%)", color: "hsl(210 45% 30%)" }}
-            >
-              {(r.profiles?.full_name || "??").slice(0, 2).toUpperCase()}
-            </span>
-            <div className="req-info">
-              <b>{r.profiles?.full_name || "Someone nearby"}</b>
-              <span className="muted small">
-                {r.meal} · {r.portions} {r.portions === 1 ? "person" : "people"}
-                {r.status === "accepted" ? " · accepted" : ""}
-                {r.message ? ` · "${r.message}"` : ""}
-              </span>
-            </div>
-            <div className="req-actions">
-              <button className="btn-sm btn-ghost" onClick={() => onOpenChat(r.id)}>
-                Chat
-              </button>
-              {r.status === "pending" && (
-                <>
-                  <button className="btn-sm btn-ghost" onClick={() => respond(r.id, "declined")}>
-                    Decline
-                  </button>
-                  <button className="btn-sm btn-rust" onClick={() => respond(r.id, "accepted")}>
-                    Accept
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+      <h2>Customer requests</h2>
+      <CustomerRequests key={userId} userId={userId} onOpenChat={onOpenChat} />
     </div>
   );
 }
@@ -2427,7 +2459,9 @@ export default function App() {
   const [accountDeleted, setAccountDeleted] = useState(false);
   const user = session?.user;
   const hasProfile = Boolean(user && role);
-  const requestOwner = hasProfile ? user.id : null;
+  const isCustomer = Boolean(user && role === "customer");
+  const isCook = Boolean(user && role === "cook");
+  const requestOwner = isCustomer ? user.id : null;
   const currentRequests = requestState?.owner === requestOwner ? requestState : null;
   const requests = currentRequests?.rows ?? [];
   const requestStatus = currentRequests?.status ?? "loading";
@@ -2558,7 +2592,8 @@ export default function App() {
   const nav = Object.entries(publicPages).map(([id, page]) => [id, page.title]);
   if (user && role === "customer") nav.push(["discover", "Discover"]);
   if (user && role === "cook") nav.push(["cook", "Cook dashboard"]);
-  if (session) nav.push(["myrequests", "My requests"], ["editprofile", "Edit profile"]);
+  if (isCustomer || isCook) nav.push(["myrequests", isCook ? "Customer requests" : "My requests"]);
+  if (session) nav.push(["editprofile", "Edit profile"]);
 
   function navigate(next) {
     setGoogleReturnError(false);
@@ -2585,6 +2620,9 @@ export default function App() {
       .select("role")
       .single();
     if (error) throw error;
+    setActiveCook(null);
+    setActiveRequestId(null);
+    setRequestState(null);
     setRole(null);
     setProfileAttempt((attempt) => attempt + 1);
   }
@@ -2660,7 +2698,9 @@ export default function App() {
             mapCook={mapApiCook}
             goDiscover={() => navigate("discover")}
             goCook={() => navigate("cook")}
-            onOpenCook={hasProfile ? (c) => {
+            customerRequests={isCook ? <CustomerRequests key={user.id} userId={user.id} onOpenChat={openRequest} /> : null}
+            goRequests={() => navigate("myrequests")}
+            onOpenCook={isCustomer ? (c) => {
               setActiveCook(c);
               navigate("profile");
             } : undefined}
@@ -2691,7 +2731,7 @@ export default function App() {
             }}
           />
         )}
-        {view === "profile" && hasProfile && activeCook && (
+        {view === "profile" && isCustomer && activeCook && (
           <Profile
             key={activeCook.id}
             cook={activeCook}
@@ -2705,7 +2745,7 @@ export default function App() {
             onConnect={() => navigate("connect")}
           />
         )}
-        {view === "connect" && hasProfile && activeCook && (
+        {view === "connect" && isCustomer && activeCook && (
           <Connect
             cook={activeCook}
             customerId={customerId}
@@ -2714,7 +2754,13 @@ export default function App() {
             onViewChat={() => setView("chat")}
           />
         )}
-        {view === "myrequests" && hasProfile && (
+        {view === "myrequests" && isCook && (
+          <section className="page">
+            <h1>Customer requests</h1>
+            <CustomerRequests key={user.id} userId={user.id} onOpenChat={openRequest} />
+          </section>
+        )}
+        {view === "myrequests" && isCustomer && (
           <MyRequests
             requests={requests}
             status={requestStatus}
@@ -2915,7 +2961,7 @@ button{font-family:inherit; cursor:pointer;}
 .capacity-num{font-family:'IBM Plex Mono',monospace; font-size:18px; font-weight:500;}
 .capacity-editor input[type=range]{width:100%; accent-color:var(--rust);}
 .requests-card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px;}
-.req-row{display:flex; align-items:center; gap:12px; margin-top:12px;}
+.req-row{display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px;}
 .req-info{display:flex; flex-direction:column; flex:1;}
 .req-actions{display:flex; gap:8px;}
 
