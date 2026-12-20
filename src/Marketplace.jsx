@@ -187,7 +187,8 @@ function FeaturedCooks({ apiBase, mapCook, onOpenCook }) {
   );
 }
 
-export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCook }) {
+export function MarketplaceHome({ goDiscover, goCook, goRequests, customerRequests, onOpenCook, apiBase, mapCook }) {
+  const isCook = Boolean(customerRequests);
   useMarketReveal();
 
   return (
@@ -196,15 +197,15 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
         <div className="market-wrap market-hero-inner">
           <h1 id="market-hero-title">Home-cooked food.<br /><span>Closer to home.</span></h1>
           <div className="market-hero-panel market-hero-find">
-            <p>Find a home cook nearby and arrange regular meals that fit your day.</p>
-            <button className="market-button market-primary" onClick={goDiscover}>Find a cook <ArrowRight size={18} aria-hidden="true" /></button>
+            <p>{isCook ? "See who wants meals from your kitchen and reply to their requests." : "Find a home cook nearby and arrange regular meals that fit your day."}</p>
+            <button className="market-button market-primary" onClick={isCook ? goRequests : goDiscover}>{isCook ? "View requests" : "Find a cook"} <ArrowRight size={18} aria-hidden="true" /></button>
           </div>
           <figure className="market-hero-photo">
             <img src="/food/home-cook.webp" alt="A smiling home cook holding a thali with dal, rice, sabzi and roti" width="850" height="850" fetchPriority="high" />
           </figure>
           <div className="market-hero-panel market-hero-cook">
-            <p>Already cooking at home? Share extra portions with your neighbours.</p>
-            <button className="market-button market-secondary" onClick={goCook}>I’m a home cook <ArrowRight size={18} aria-hidden="true" /></button>
+            <p>{isCook ? "Update your menu, prices and available portions." : "Already cooking at home? Share extra portions with your neighbours."}</p>
+            <button className="market-button market-secondary" onClick={goCook}>{isCook ? "Manage my listing" : "I’m a home cook"} <ArrowRight size={18} aria-hidden="true" /></button>
           </div>
         </div>
       </section>
@@ -226,13 +227,22 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
       </section>
 
       <section className="market-wrap market-section" aria-labelledby="market-cooks" data-market-reveal>
-        <div className="market-heading-row">
-          <SectionTitle id="market-cooks" title={onOpenCook ? "Featured home cooks" : "Find a cook near you"}>
-            {onOpenCook ? "Get a feel for what’s cooking in your neighbourhood." : "Sign in to see local cooks, their menus and prices."}
-          </SectionTitle>
-          <button className="market-button market-secondary" onClick={goDiscover}>Find a cook</button>
-        </div>
-        {onOpenCook && <FeaturedCooks apiBase={apiBase} mapCook={mapCook} onOpenCook={onOpenCook} />}
+        {isCook ? (
+          <>
+            <SectionTitle id="market-cooks" title="Customer requests">Customers who contacted you about meals.</SectionTitle>
+            {customerRequests}
+          </>
+        ) : (
+          <>
+            <div className="market-heading-row">
+              <SectionTitle id="market-cooks" title={onOpenCook ? "Featured home cooks" : "Find a cook near you"}>
+                {onOpenCook ? "Get a feel for what’s cooking in your neighbourhood." : "Sign in to see local cooks, their menus and prices."}
+              </SectionTitle>
+              <button className="market-button market-secondary" onClick={goDiscover}>Find a cook</button>
+            </div>
+            {onOpenCook && <FeaturedCooks apiBase={apiBase} mapCook={mapCook} onOpenCook={onOpenCook} />}
+          </>
+        )}
       </section>
 
       <section className="market-band market-safety" aria-labelledby="market-safety" data-market-reveal>
@@ -242,7 +252,7 @@ export function MarketplaceHome({ goDiscover, goCook, onOpenCook, apiBase, mapCo
         </div>
       </section>
 
-      <section className="market-wrap market-section" aria-labelledby="market-earn" data-market-reveal>
+      <section className="market-wrap market-section" aria-labelledby="market-earn" data-market-reveal hidden={isCook}>
         <div className="market-earn grid md:grid-cols-2">
           <img src="/food/curry.jpg" alt="A pan of freshly cooked curry with herbs" width="800" height="500" loading="lazy" />
           <div className="market-earn-copy">
