@@ -187,12 +187,49 @@ function FeaturedCooks({ apiBase, mapCook, onOpenCook }) {
   );
 }
 
-export function MarketplaceHome({ goDiscover, goCook, goRequests, customerRequests, onOpenCook, apiBase, mapCook }) {
+export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, customerRequests, onOpenCook, apiBase, mapCook }) {
   const isCook = Boolean(customerRequests);
   useMarketReveal();
 
   return (
     <div className="market-home">
+      {!isCook ? (
+        <section className="meal-finder" aria-labelledby="finder-title">
+          <div className="market-wrap finder-layout">
+            <div>
+              <h1 id="finder-title">Find a home cook<br /><em>near you.</em></h1>
+              <p>Explore local menus and arrange home-cooked lunches or dinners with a neighbour.</p>
+              <form className="finder-fields" onSubmit={(event) => {
+                event.preventDefault();
+                const filters = Object.fromEntries(new FormData(event.currentTarget));
+                goSearch(filters);
+              }}>
+                <label><span><MapPin size={16} /> Location</span>
+                  <input name="pincode" placeholder="Enter PIN code" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} title="Enter a valid six-digit PIN code" />
+                </label>
+                <label><span><CookingPot size={16} /> Food preference</span>
+                  <select name="veg">
+                    <option value="any">Any food</option>
+                    <option value="veg">Vegetarian</option>
+                    <option value="nonveg">Non-vegetarian</option>
+                  </select>
+                </label>
+                <label><span>Meal</span>
+                  <select name="meal">
+                    <option value="any">Any meal</option>
+                    <option value="lunch">Lunch</option>
+                    <option value="dinner">Dinner</option>
+                  </select>
+                </label>
+                <button className="market-button market-primary">Find a cook <ArrowRight size={18} /></button>
+              </form>
+              {!onOpenCook && <small>Sign in to see matching cooks and prices.</small>}
+              <button className="finder-join" onClick={goCook}><ChefHat size={21} /> Register as a cook <ArrowRight size={16} /></button>
+            </div>
+            <img src="/food/home-cook.webp" alt="Home cook holding a thali of dal, rice, sabzi and roti" width="850" height="850" fetchPriority="high" />
+          </div>
+        </section>
+      ) : (
       <section className="market-hero" aria-labelledby="market-hero-title">
         <div className="market-wrap market-hero-inner">
           <h1 id="market-hero-title">Home-cooked food.<br /><span>Closer to home.</span></h1>
@@ -209,6 +246,7 @@ export function MarketplaceHome({ goDiscover, goCook, goRequests, customerReques
           </div>
         </div>
       </section>
+      )}
 
       <section className="market-wrap market-section market-how" id="how-it-works" aria-labelledby="market-how" data-market-reveal>
         <div>
