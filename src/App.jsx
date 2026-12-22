@@ -151,10 +151,10 @@ function StateDistrictFields({ idPrefix, state, district, onChange, profile = fa
 }
 
 /* ---------------------------- Discover ---------------------------- */
-function Discover({ onOpenCook, myCoords, area, onAreaChange }) {
+function Discover({ onOpenCook, myCoords, area, onAreaChange, filters }) {
   const { state, district, pincode } = area;
-  const [veg, setVeg] = useState("any");
-  const [meal, setMeal] = useState("any");
+  const [veg, setVeg] = useState(filters?.veg ?? "any");
+  const [meal, setMeal] = useState(filters?.meal ?? "any");
   const [sort, setSort] = useState("nearest");
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -2452,7 +2452,22 @@ export default function App() {
   const [role, setRole] = useState(null); // "customer" | "cook" | null (guest)
   const [myCoords, setMyCoords] = useState(null);
   const [profilePincode, setProfilePincode] = useState("");
-  const [selectedArea, setSelectedArea] = useState(null);
+  function pendingSearch() {
+    try {
+      return JSON.parse(sessionStorage.getItem("gkk:search"));
+    } catch {
+      return null;
+    }
+  }
+  const [homeFilters, setHomeFilters] = useState(pendingSearch);
+  const [selectedArea, setSelectedArea] = useState(() => homeFilters?.pincode
+    ? { ...EMPTY_SEARCH_AREA, pincode: homeFilters.pincode } : null);
+
+  useEffect(() => {
+    if (view === "discover" || view === "cook") {
+      try { sessionStorage.removeItem("gkk:search"); } catch { /* Storage may be disabled. */ }
+    }
+  }, [view]);
   const [profileError, setProfileError] = useState("");
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [signupUserId, setSignupUserId] = useState(null);
@@ -2550,7 +2565,9 @@ export default function App() {
       setRole(null);
       setMyCoords(null);
       setProfilePincode("");
-      setSelectedArea(null);
+      const pending = pendingSearch();
+      setHomeFilters(pending);
+      setSelectedArea(pending?.pincode ? { ...EMPTY_SEARCH_AREA, pincode: pending.pincode } : null);
       setSignupUserId(null);
       return;
     }
@@ -2694,6 +2711,14 @@ export default function App() {
         )}
         {view === "landing" && (
           <MarketplaceHome
+            goSearch={(filters) => {
+              setHomeFilters(filters);
+              setSelectedArea(filters.pincode ? { ...EMPTY_SEARCH_AREA, pincode: filters.pincode } : null);
+              if (!user) {
+                try { sessionStorage.setItem("gkk:search", JSON.stringify(filters)); } catch { /* Keep in memory. */ }
+              }
+              navigate("discover");
+            }}
             apiBase={API_BASE}
             mapCook={mapApiCook}
             goDiscover={() => navigate("discover")}
@@ -2722,6 +2747,7 @@ export default function App() {
         )}
         {view === "discover" && user && role === "customer" && (
           <Discover
+            filters={homeFilters}
             myCoords={myCoords}
             area={selectedArea ?? { ...EMPTY_SEARCH_AREA, pincode: profilePincode }}
             onAreaChange={setSelectedArea}
