@@ -454,20 +454,37 @@ function Profile({ cook, onBack, onConnect, existingRequest, requestStatus, onRe
           <button className="btn btn-ghost btn-block" onClick={onRetryRequests}>Retry</button>
         </>
       ) : (
-        <button className="btn btn-rust btn-block" disabled={free <= 0 || requestStatus === "loading"} onClick={onConnect}>
+        <>
+          {free > 0 && cook.meals.length > 0 && (
+            <div className="arrangement-card" style={{ marginBottom: 16 }}>
+              <h3>Try one meal first</h3>
+              <p>Suggest a date and a one-time price before deciding on a monthly plan.</p>
+              <button className="btn btn-rust btn-block" disabled={requestStatus === "loading"} onClick={() => onConnect(true)}>Book a paid trial</button>
+            </div>
+          )}
+          <button className="btn btn-ghost btn-block" disabled={free <= 0 || requestStatus === "loading"} onClick={() => onConnect(false)}>
           {requestStatus === "loading" ? "Checking your requests…" : free > 0 ? "Request to connect" : "Join waitlist"}
-        </button>
+          </button>
+        </>
       )}
     </div>
   );
 }
 
 /* ---------------------------- Connect flow ---------------------------- */
-function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
-  const [meal, setMeal] = useState("dinner");
+function indiaToday() {
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+const trialPrefix = "Paid trial · ";
+
+function Connect({ cook, trial, customerId, onBack, onSent, onViewChat }) {
+  const [date, setDate] = useState("");
+  const [fee, setFee] = useState("");
+  const [meal, setMeal] = useState(cook.meals.includes("dinner") ? "dinner" : cook.meals[0]);
   const [people, setPeople] = useState(1);
   const [note, setNote] = useState(
-    `I need vegetarian ${cook.meals[0]} for 1 person, most days of the week. My budget is around ₹${cook.price.toLocaleString("en-IN")}/month.`
+    trial ? "" : `I need vegetarian ${cook.meals[0]} for 1 person, most days of the week. My budget is around ₹${cook.price.toLocaleString("en-IN")}/month.`
   );
   const [sent, setSent] = useState(false);
   const [alreadyExisted, setAlreadyExisted] = useState(false);
@@ -475,6 +492,12 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
   const [error, setError] = useState("");
 
   const sendRequest = () => {
+    if (sending) return;
+    if (trial && (!date || date < indiaToday() || !Number.isSafeInteger(Number(fee)) || Number(fee) <= 0 ||
+        !cook.meals.includes(meal) || people > cook.capacityTotal - cook.capacityUsed)) {
+      setError("Choose an available meal, a date from today onwards and a positive whole-rupee total.");
+      return;
+    }
     setSending(true);
     setError("");
     authenticatedFetch(`${API_BASE}/api/connections`, {
@@ -485,7 +508,9 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
         cook_id: cook.id,
         meal,
         portions: people,
-        message: note,
+        message: trial
+          ? trialPrefix + [date, meal, people + (people === 1 ? " portion" : " portions"), "₹" + Number(fee) + " total", note.trim()].filter(Boolean).join(" · ")
+          : note,
       }),
     })
       .then((res) => {
@@ -513,11 +538,12 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
           <h2>
             {alreadyExisted
               ? `You already reached out to ${cook.name}`
-              : `Request sent to ${cook.name}`}
+              : trial ? `Trial requested with ${cook.name}` : `Request sent to ${cook.name}`}
           </h2>
           <p className="muted">
             {alreadyExisted
-              ? "You already have an open conversation with her — no need to send another. Pick up where you left off."
+              ? "You already have an open conversation. Send any new details to the cook there."
+              : trial ? "Wait for the cook to accept. Confirm the time and handover in chat. No payment has been taken."
               : "She'll get back to you here once she's had a look. You can chat to work out timing, price and pickup before anything is agreed."}
           </p>
           <button className="btn btn-rust" onClick={onViewChat}>
@@ -533,11 +559,20 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
       <button className="back-link" onClick={onBack}>
         ← Back to profile
       </button>
-      <h1>Request to connect with {cook.name}</h1>
-      <p className="lede">
-        Tell her roughly what you need — you'll agree on the exact details
-        together once she responds.
-      </p>
+      <h1>{trial ? "Book a paid trial with" : "Request to connect with"} {cook.name}</h1>
+      {trial ? (
+        <>
+          <p className="lede">The cook can accept or decline your offer. Confirm timing in chat and pay the cook directly at handover. No monthly commitment.</p>
+          <div className="form-block">
+            <label htmlFor="trial-date">Trial date (India)</label>
+            <input className="text-input" id="trial-date" type="date" min={indiaToday()} value={date} onChange={e => setDate(e.target.value)} required />
+          </div>
+          <div className="form-block">
+            <label htmlFor="trial-fee">Your offer for all portions (₹)</label>
+            <input className="text-input" id="trial-fee" type="number" min="1" step="1" value={fee} onChange={e => setFee(e.target.value)} required />
+          </div>
+        </>
+      ) : <p className="lede">Tell the cook what you need and agree on the details together.</p>}
 
       <div className="form-block">
         <label>Which meal?</label>
@@ -557,7 +592,7 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
       <div className="form-block">
         <label>Portions needed</label>
         <div className="pill-set">
-          {[1, 2, 3].map((n) => (
+          {[1, 2, 3].filter(n => !trial || n <= cook.capacityTotal - cook.capacityUsed).map((n) => (
             <button
               key={n}
               className={"pill" + (people === n ? " pill-active" : "")}
@@ -570,12 +605,12 @@ function Connect({ cook, customerId, onBack, onSent, onViewChat }) {
       </div>
 
       <div className="form-block">
-        <label>Message</label>
+        <label>{trial ? "Food preferences or pickup time (optional)" : "Message"}</label>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} />
       </div>
 
       <button className="btn btn-rust btn-block" onClick={sendRequest} disabled={sending}>
-        {sending ? "Sending…" : "Send request"}
+        {sending ? "Sending…" : trial ? "Send trial request" : "Send request"}
       </button>
       {error && <p className="auth-error" style={{ marginTop: 10 }}>{error}</p>}
     </div>
@@ -793,6 +828,12 @@ function Chat({ requestId, viewerId, onHome }) {
         {request.status === "pending" && !isCustomer && " — you haven't responded yet"}
       </p>
 
+      {request.message?.startsWith(trialPrefix) && (
+        <div className="arrangement-card" style={{ marginBottom: 16, overflowWrap: "anywhere" }}>
+          <b>{request.message}</b>
+          <p>One meal only. Confirm timing in chat and settle directly at handover. Monthly service is separate.</p>
+        </div>
+      )}
       {!isCustomer && request.status === "pending" && (
         <div className="pill-set" style={{ marginBottom: 20 }}>
           <button className="btn-sm btn-ghost" onClick={() => respond("declined")}>
@@ -839,7 +880,7 @@ function Chat({ requestId, viewerId, onHome }) {
           style={{ marginTop: 20 }}
           onClick={() => setShowArrangeForm(true)}
         >
-          Set up the service arrangement
+          Set up a monthly arrangement
         </button>
       )}
 
@@ -988,6 +1029,7 @@ function MyRequests({ requests, status, onRetry, onOpenChat }) {
             <div className="req-info">
               <b>{r.cook_profiles?.profiles?.full_name || "A home cook"}</b>
               <span className="muted small">
+                {r.message?.startsWith(trialPrefix) && <>{r.message}<br /></>}
                 {r.meal} · {r.portions} {r.portions === 1 ? "person" : "people"} · {r.status}
               </span>
             </div>
@@ -2434,6 +2476,7 @@ export default function App() {
   const [view, setView] = useState(publicView);
   const [googleReturnError, setGoogleReturnError] = useState(false);
   const [authEntryRole, setAuthEntryRole] = useState("customer");
+  const [trial, setTrial] = useState(false);
   const [activeCook, setActiveCook] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState(null);
   const [requestState, setRequestState] = useState(null);
@@ -2758,11 +2801,12 @@ export default function App() {
             onRetryRequests={retryRequests}
             onOpenChat={openRequest}
             onBack={() => setView("discover")}
-            onConnect={() => navigate("connect")}
+            onConnect={(isTrial) => { setTrial(isTrial); navigate("connect"); }}
           />
         )}
         {view === "connect" && isCustomer && activeCook && (
           <Connect
+            trial={trial}
             cook={activeCook}
             customerId={customerId}
             onBack={() => setView("profile")}
