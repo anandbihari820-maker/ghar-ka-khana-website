@@ -197,8 +197,8 @@ export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, cust
         <section className="meal-finder" aria-labelledby="finder-title">
           <div className="market-wrap finder-layout">
             <div>
-              <h1 id="finder-title">Find a home cook<br /><em>near you.</em></h1>
-              <p>Explore local menus and arrange home-cooked lunches or dinners with a neighbour.</p>
+              <h1 id="finder-title">Find the right cook<br /><em>for your home.</em></h1>
+              <p>Discover trusted local cooks who match your taste, budget, and schedule.</p>
               <form className="finder-fields" onSubmit={(event) => {
                 event.preventDefault();
                 const filters = Object.fromEntries(new FormData(event.currentTarget));
