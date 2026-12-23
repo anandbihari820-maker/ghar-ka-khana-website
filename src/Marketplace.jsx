@@ -198,8 +198,8 @@ export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, cust
         <section className="meal-finder" aria-labelledby="finder-title">
           <div className="market-wrap finder-layout">
             <div>
-              <h1 id="finder-title">Find the right cook<br /><em>for your home.</em></h1>
-              <p>Discover trusted local cooks who match your taste, budget, and schedule.</p>
+              <h1 id="finder-title">Home-cooked meals<br /><em>near you.</em></h1>
+              <p>Local cooks prepare meals in their own homes. Browse their menus and contact a cook directly to arrange lunch or dinner.</p>
               <form id="home-cook-search" className="finder-fields" onSubmit={(event) => {
                 event.preventDefault();
                 const filters = Object.fromEntries(new FormData(event.currentTarget));
@@ -233,9 +233,9 @@ export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, cust
                 <button className="finder-join" style={{ marginTop: 0 }} onClick={goCook}><ChefHat size={21} /> Register as a cook <ArrowRight size={16} /></button>
               </div>
               <div id="trial-info" hidden={!showTrial} style={{ marginTop: "1rem", padding: "1rem", background: "white", borderRadius: "1rem" }}>
-                <strong>Try one paid meal before choosing a monthly plan.</strong>
+                <strong>Try a meal from a local cook’s kitchen.</strong>
                 <p style={{ margin: "0.6rem 0 1rem", fontSize: "1rem" }}>
-                  Choose an available cook and select “Book a paid trial” on their profile. Suggest a date and price, then pay the cook directly at handover once they accept.
+                  Select “Book a paid trial” on a cook’s profile to request one meal. Agree on the price and pickup time or ask if the cook offers delivery. Pay the cook directly when you receive your meal.
                 </p>
                 <button type="submit" form="home-cook-search" className="market-button market-secondary">
                   {onOpenCook ? "Choose a cook" : "Sign in to choose a cook"} <ArrowRight size={16} />
