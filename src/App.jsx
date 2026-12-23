@@ -1802,7 +1802,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(null);
   const isSignup = mode === "signup";
-  const usePassword = method === "password";
+  const usePassword = !isSignup && method === "password";
   const signupMetadata = { full_name: fullName.trim(), role, ...signupContact(contact) };
 
   async function continueWithGoogle() {
@@ -1865,25 +1865,15 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
     setError("");
     setPending("password");
     try {
-      const { data, error } = isSignup
-        ? await supabase.auth.signUp({
-            email: address,
-            password,
-            options: { data: signupMetadata },
-          })
-        : await supabase.auth.signInWithPassword({ email: address, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email: address, password });
       if (error) throw error;
-      if (!data.session && isSignup) {
-        setPassword("");
-        setSentTo(address);
-      } else if (!data.session) {
+      if (!data.session) {
         throw new Error("Login did not return a session.");
       }
     } catch (error) {
       const message = {
         invalid_credentials: "Check your email and password, or log in with an email code.",
         email_not_confirmed: "Confirm your email using the message from signup before logging in with your password.",
-        weak_password: error.message,
       }[error.code];
       setError(message || otpErrorMessage(error, "Couldn’t continue with your password. Try again in a moment."));
     } finally {
@@ -1896,15 +1886,13 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
     setStatus("");
     setPending("send");
     try {
-      const { error } = isSignup && usePassword
-        ? await supabase.auth.resend({ type: "signup", email: address })
-        : await supabase.auth.signInWithOtp({
-            email: address,
-            options: {
-              shouldCreateUser: isSignup,
-              data: isSignup ? signupMetadata : undefined,
-            },
-          });
+      const { error } = await supabase.auth.signInWithOtp({
+        email: address,
+        options: {
+          shouldCreateUser: isSignup,
+          data: isSignup ? signupMetadata : undefined,
+        },
+      });
       if (error) throw error;
       setSentTo(address);
       setCode("");
@@ -2013,6 +2001,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
             className={"pill" + (isSignup ? " pill-active" : "")}
             onClick={() => {
               setMode("signup");
+              setMethod("code");
               setPassword("");
               setError("");
             }}
@@ -2028,29 +2017,31 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
         {isSignup && <p className="muted small">All fields are required. You’ll also need to share your device location.</p>}
 
         <form onSubmit={submitCredentials}>
-          <div className="form-block">
-            <div className="pill-set" role="group" aria-label={isSignup ? "Signup method" : "Login method"}>
-              {[
-                ["code", "Email code"],
-                ["password", "Password"],
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={"pill" + (method === value ? " pill-active" : "")}
-                  aria-pressed={method === value}
-                  disabled={!!pending}
-                  onClick={() => {
-                    setMethod(value);
-                    setPassword("");
-                    setError("");
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+          {!isSignup && (
+            <div className="form-block">
+              <div className="pill-set" role="group" aria-label="Login method">
+                {[
+                  ["code", "Email code"],
+                  ["password", "Password"],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={"pill" + (method === value ? " pill-active" : "")}
+                    aria-pressed={method === value}
+                    disabled={!!pending}
+                    onClick={() => {
+                      setMethod(value);
+                      setPassword("");
+                      setError("");
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           {isSignup && (
             <>
               <div className="form-block">
@@ -2111,10 +2102,9 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
                 id="auth-password"
                 className="text-input"
                 type="password"
-                autoComplete={isSignup ? "new-password" : "current-password"}
+                autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                minLength={isSignup ? 6 : undefined}
                 disabled={!!pending}
                 required
               />
@@ -2123,7 +2113,7 @@ function AuthPage({ entryRole, googleReturnError, onBack }) {
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="btn btn-rust btn-block" disabled={!!pending}>
             {pending === "send" ? "Sending…" : pending ? "Please wait…" :
-              usePassword ? (isSignup ? "Create account" : "Log in with password") : "Send email code"}
+              usePassword ? "Log in with password" : "Send email code"}
           </button>
         </form>
         <div className="auth-divider">or</div>
