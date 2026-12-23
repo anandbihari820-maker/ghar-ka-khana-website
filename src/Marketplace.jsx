@@ -189,6 +189,7 @@ function FeaturedCooks({ apiBase, mapCook, onOpenCook }) {
 
 export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, customerRequests, onOpenCook, apiBase, mapCook }) {
   const isCook = Boolean(customerRequests);
+  const [showTrial, setShowTrial] = useState(false);
   useMarketReveal();
 
   return (
@@ -199,7 +200,7 @@ export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, cust
             <div>
               <h1 id="finder-title">Find the right cook<br /><em>for your home.</em></h1>
               <p>Discover trusted local cooks who match your taste, budget, and schedule.</p>
-              <form className="finder-fields" onSubmit={(event) => {
+              <form id="home-cook-search" className="finder-fields" onSubmit={(event) => {
                 event.preventDefault();
                 const filters = Object.fromEntries(new FormData(event.currentTarget));
                 goSearch(filters);
@@ -224,7 +225,22 @@ export function MarketplaceHome({ goSearch, goDiscover, goCook, goRequests, cust
                 <button className="market-button market-primary">Find a cook <ArrowRight size={18} /></button>
               </form>
               {!onOpenCook && <small>Sign in to see matching cooks and prices.</small>}
-              <button className="finder-join" onClick={goCook}><ChefHat size={21} /> Register as a cook <ArrowRight size={16} /></button>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem 1.5rem", marginTop: "1rem" }}>
+                <button type="button" className="market-button market-primary" aria-expanded={showTrial}
+                  aria-controls="trial-info" onClick={() => setShowTrial(open => !open)}>
+                  Book a Trial <CookingPot size={18} aria-hidden="true" />
+                </button>
+                <button className="finder-join" style={{ marginTop: 0 }} onClick={goCook}><ChefHat size={21} /> Register as a cook <ArrowRight size={16} /></button>
+              </div>
+              <div id="trial-info" hidden={!showTrial} style={{ marginTop: "1rem", padding: "1rem", background: "white", borderRadius: "1rem" }}>
+                <strong>Try one paid meal before choosing a monthly plan.</strong>
+                <p style={{ margin: "0.6rem 0 1rem", fontSize: "1rem" }}>
+                  Choose an available cook and select “Book a paid trial” on their profile. Suggest a date and price, then pay the cook directly at handover once they accept.
+                </p>
+                <button type="submit" form="home-cook-search" className="market-button market-secondary">
+                  {onOpenCook ? "Choose a cook" : "Sign in to choose a cook"} <ArrowRight size={16} />
+                </button>
+              </div>
             </div>
             <img src="/food/home-cook.webp" alt="Home cook holding a thali of dal, rice, sabzi and roti" width="850" height="850" fetchPriority="high" />
           </div>
